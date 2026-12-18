@@ -1,11 +1,11 @@
 import {BoxGeometry,CylinderGeometry,InstancedMesh,Object3D,ShaderMaterial} from './lib/three.module.min.js';
 import {V,localPoint,smooth} from './optics.js';
 import {PANORAMA} from './content.js';
+import {hangers as ends} from './slots.js';
 import {grid} from './skylight.js';
 
 // A fixed yoke joins the crib. A second cross turns on the centre bearing
 // with the sculpture, so dragging never braids the four suspension lines.
-const ends=['y00','y02','y20','y22'];
 const yAxis=V(0,1,0);
 export function makeRig(shared,lock){
   const heads=ends.map(tag=>lock.beams.find(b=>b.tag===tag));

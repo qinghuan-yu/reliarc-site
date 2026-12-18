@@ -1,5 +1,7 @@
 import {draft} from './copy.js';
+import {assignSlots,sockets,signature} from './slots.js';
 import {projects} from './projects.js';
+import {library} from './views/positions.js';
 
 export const works=projects;
 export const FIRST_KEY=3, PANORAMA=FIRST_KEY+works.length, FOCUS=PANORAMA+1;
@@ -7,20 +9,21 @@ export const FIRST_KEY=3, PANORAMA=FIRST_KEY+works.length, FOCUS=PANORAMA+1;
 // flight (release.js). After this point no drawer is coupled to the lock.
 export const UNLATCHED=PANORAMA-1+.4;
 export const lockPin=[4,1];
-export const pinAt=[1,1,1,1,1,1];
+export const shots=assignSlots(works);
+export const pinAt=shots.map(s=>s.pin);
 export const isKey=n=>n>=FIRST_KEY && n<PANORAMA;
 
-// Each beam retains its identity. The smaller pieces over the plinth
-// revisit the same subjects from other angles.
-export const subjects=[0,1,2,3,4,5,6, 0,3,2,4,2,0,1,5,4,1,2,4,5,2,3,0,4,3,6,6];
-export const framing=[0,1,2,0,2,1,3]; // left / right composition per subject
-const noteSlugs=['piano-room','models','notes'];
+// Physical beam -> subject. Assigned slots take priority. The remaining
+// pieces revisit the same physical subjects even when the list changes.
+const byId=new Map(shots.map(({id},i)=>[id,i]));
+export const subjects=sockets.map(({id,subject})=>
+  byId.get(id)??(subject===signature?works.length:byId.get(subject)??subject%works.length));
 export const notes=[
-  ...works.map(({slug,name},i)=>({
-    slug:noteSlugs[i]||slug+'-note',title:draft.noteTitle,copy:draft.note,
-    label:name,kicker:name,side:framing[i]
+  ...works.map(({slug,name,noteSlug},i)=>({
+    beam:shots[i].id,slug:noteSlug||slug+'-note',title:draft.noteTitle,copy:draft.note,
+    label:name,kicker:name,side:shots[i].kind
   })),
-  {slug:'signature',title:draft.signature,credit:true,label:'RELIARC',kicker:'RELIARC',side:3}
+  {beam:signature,slug:'signature',title:draft.signature,credit:true,label:'RELIARC',kicker:'RELIARC',side:3}
 ];
 
 export const screens=[
@@ -33,8 +36,14 @@ export const screens=[
   {slug:'atrium',label:'全景'},
   ...notes
 ];
-export const frameName = i => [screens[i].label, isKey(i) || i>=FOCUS ? screens[i].title : screens[i].inscription].join(' ').trim();
+export const frameName=i=>isKey(i)?screens[i].title:i>=FOCUS?screens[i].label:screens[i].inscription||screens[i].label;
 export const chapterPath = i => i ? '/scene/' + screens[i].slug : '/';
 export const workAt = i => isKey(i) ? works[i-FIRST_KEY] : i>=FOCUS ? works[i-FOCUS] : undefined;
 export const pageFor = (step,id) => step===FOCUS?FOCUS+subjects[id]:step;
-export const thumbnail = (n,format='') => '/views/'+(format?format+'/':'')+(screens[n].slug||'opening')+'.webp';
+// Stills have no text. Identify the image by its physical socket, even
+// after renaming, adding or moving projects without running the exporter.
+export const printKey=n=>isKey(n)?shots[n-FIRST_KEY].tag:'lock';
+export function thumbnail(n,format=''){
+  const name=isKey(n)?library[printKey(n)][0]:shots[n-FOCUS]?library[shots[n-FOCUS].tag][1]:screens[n].slug||'opening';
+  return '/views/'+(format?format+'/':'')+name+'.webp';
+}

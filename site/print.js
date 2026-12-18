@@ -1,6 +1,6 @@
 // Non-WebGL fallback. Each marker comes from the same camera that rendered
 // the corresponding still. No Three.js dependency in this path.
-import {PANORAMA,FOCUS,subjects,thumbnail,screens} from './content.js';
+import {PANORAMA,FOCUS,subjects,thumbnail,screens,printKey} from './content.js';
 import {wide,square,portrait} from './views/positions.js';
 
 // Keep the same breakpoint and framing as the live camera. The image
@@ -9,7 +9,8 @@ import {wide,square,portrait} from './views/positions.js';
 export function stillFrame(ratio,page){
   const lens=ratio>1.2?wide:ratio<.66?portrait:square;
   const fit=ratio*lens.height/lens.width;
-  const crop=page<2?1.28:page===PANORAMA?1.085:page>=FOCUS?1.054:1.103;
+  // Leave room for the lowest pin above the tick rail on short screens.
+  const crop=page<2?1.28:page===PANORAMA?1.048:page>=FOCUS?1.054:1.103;
   const height=fit>1?Math.min(fit,crop):Math.min(1,fit*crop);
   const width=height/fit;
   return {lens,height,width,imageW:width*lens.fullWidth/lens.width,imageH:height*lens.fullHeight/lens.height};
@@ -60,7 +61,7 @@ export function makePrint(view) {
       const xy=frame.lens.pieces[id],i=part>0?0:part<0?4:2;
       return coords(xy[i],xy[i+1]);
     }
-    return coords(...(frame.lens.anchors[page-2]||[.5,.5]));
+    return coords(...(frame.lens.anchors[printKey(page)]||[.5,.5]));
   }
   return {resize,draw,point,hit,firstFrame};
 }

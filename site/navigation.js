@@ -1,19 +1,19 @@
-import {screens,chapterPath,works,FIRST_KEY,PANORAMA,FOCUS,UNLATCHED,isKey} from './content.js';
+import {screens,chapterPath,works,shots,notes,FIRST_KEY,PANORAMA,FOCUS,UNLATCHED,isKey} from './content.js';
 
 // The last interval includes extraction, radial flight and settling. There
 // is no destination (or deceleration to zero) at the crossing.
-export const stepTime=[4080,2480,2110,2200,1950,1950,1790,2060,4100];
+export const stepTime=[4080,2480,...shots.map(s=>s.stroke.ms),4100];
 const bindingBias=1.24;
 
 export function parseLocation(path) {
   const clean=path.replace(/\/+$/,'');
   const work=works.findIndex(p=>p.path===clean);
-  if(work>=0) return {step:FIRST_KEY+work,id:work,work};
+  if(work>=0) return {step:FIRST_KEY+work,id:shots[work].id,work};
   if(clean==='/about')return {step:2,id:0};
-  if(clean==='/work')return {step:FIRST_KEY,id:0};
+  if(clean==='/work')return {step:FIRST_KEY,id:shots[0].id};
   if(['/contact','/scene/contact','/scene/release','/scene/terraces'].includes(clean))return {step:PANORAMA,id:0};
   const frame=screens.findIndex((v,i)=>chapterPath(i)===clean);
-  return {step:Math.min(FOCUS,Math.max(0,frame)),id:isKey(frame)?frame-FIRST_KEY:Math.max(0,frame-FOCUS)};
+  return {step:Math.min(FOCUS,Math.max(0,frame)),id:isKey(frame)?shots[frame-FIRST_KEY].id:notes[frame-FOCUS]?.beam??0};
 }
 
 // Between the hanging lock and the release latch, a long jump is one
@@ -33,7 +33,7 @@ function shortcut(from,stop,previous,latch){
   // covered. A redirected or closed starting pose is not a chapter stop.
   const retrace=previous?.from===b&&!previous.previous&&!previous.lead&&!tail&&
     (b!==latchStop||previous.latch===1);
-  const length=1.26+.05*gap;
+  const length=1.26+.05*Math.min(7,gap);
   return {from:a,to:b,previous,retrace,latch,lead,tail,length,total:lead+length+tail,mix:0};
 }
 
@@ -57,7 +57,7 @@ function timing(from,stop,path,initial,latch){
   if(path){
     rail(from,path.from);
     const span=Math.abs(path.to-path.from);
-    const duration=(path.from===2||path.to===2?1940:1740)+span*68;
+    const duration=(path.from===2||path.to===2?1940:1740)+Math.min(7,span)*68;
     const ms=path.retrace?duration*path.previous.mix**.46:duration;
     parts.push({from:path.from,to:path.to,length:path.length,ms,orbit:true});
     rail(path.to,stop);
@@ -73,7 +73,7 @@ function timing(from,stop,path,initial,latch){
     ms+=part.ms;
     distance+=part.length;
   }
-  const first=parts[0],span=first.to-first.from;
+  const first=parts[0],span=Math.sign(first.to-first.from)*first.length;
   const stretch=first.k===0&&span>0?1+bindingBias*span**2:1;
   let speed=span?Math.max(0,Math.min(1.35,initial*first.ms/span))/stretch*first.rate:0;
   for(const [i,part] of parts.entries()){
@@ -118,8 +118,16 @@ function advance(tw){
     rate*=1+bias*(1-x)*(1-3*x);
   }
   tw.phase=(part.offset+length*progress)/tw.distance;
-  tw.velocity=(to-from)*rate/ms;
   if(tw.path)tw.path.mix=part.orbit?progress:part.offset<tw.path.lead?0:1;
+  tw.velocity=Math.sign(to-from)*length*rate/ms;
+  // The orbit is measured in physical rail units. A large chapter count
+  // must not multiply the speed at the release gate on either side.
+  if(part.orbit&&to!==from){
+    // Match the real distance derivative at both joins. Bound it for
+    // very short retraces so the chapter number is always monotone.
+    const blend=1-Math.min(2,length/Math.abs(to-from));
+    progress+=blend*(ease(progress)-progress);
+  }
   return from+(to-from)*progress;
 }
 
@@ -161,7 +169,7 @@ export class Travel {
       this.id=this.requested;
       if(this.step<PANORAMA && this.dest===FOCUS) stop=PANORAMA;
     }
-    // A direct visit to the hall releases all six pieces together. Keep
+    // A direct visit to the hall releases all pieces together. Keep
     // the last drawer open only when that project was actually selected.
     // Two clicks can precede one paint. An unstarted turn has no pose
     // of its own. Keep the actual pose, even at the exact release join.
@@ -191,6 +199,27 @@ export class Travel {
       this.tween=null;
       if(this.step!==this.dest)this.plan();
     }
+  }
+}
+
+// Exact, critically damped lens drive. Reverse from the current position
+// and velocity, including when history is changed in mid-dolly.
+export class Inspection {
+  constructor(){this.value=0;this.velocity=0;this.target=0;}
+  get moving(){return this.value!==this.target||this.velocity!==0;}
+  aim(active,instant=false){
+    this.target=Number(active);
+    if(instant){this.value=this.target;this.velocity=0;}
+  }
+  tick(ms){
+    if(!this.moving)return;
+    const rate=this.target?.0072:.0084;
+    const delta=this.value-this.target,decay=Math.exp(-rate*ms);
+    const drift=this.velocity+rate*delta;
+    this.value=this.target+(delta+drift*ms)*decay;
+    this.velocity=(this.velocity-rate*drift*ms)*decay;
+    if(Math.abs(this.value-this.target)<.0008&&Math.abs(this.velocity)<.00001)
+      this.aim(this.target,true);
   }
 }
 

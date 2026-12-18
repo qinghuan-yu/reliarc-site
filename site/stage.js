@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js';
-import {V,mainCamera,mirrorEye,carriageAt,roomScale,getFrames,focusCamera,project,inPortrait,tangent,smooth,fade,localPoint,orbitView,focusAt} from './optics.js';
+import {V,lensAt,mirrorEye,carriageAt,roomScale,getFrames,focusCamera,project,inPortrait,tangent,smooth,fade,localPoint,orbitView,focusAt} from './optics.js';
 import {makeLock} from './joinery.js';
 import {makeInscription} from './metal.js';
 import {makeRig} from './rig.js';
@@ -9,7 +9,8 @@ import {makeWeave,windRate} from './weave.js';
 import {makeAtrium} from './atrium.js';
 import {floorLevel} from './architecture.js';
 import {vertexShader,fragmentShader,edgeShader} from './optical-pass.js';
-import {PANORAMA,FIRST_KEY,screens} from './content.js';
+import {PANORAMA,FIRST_KEY,screens,shots} from './content.js';
+import {compositions} from './slots.js';
 
 const sampler=new T.TextureLoader();
 async function load(name,onReady){
@@ -27,8 +28,7 @@ async function load(name,onReady){
   return tex;
 }
 const uniform = value=>({value});
-// Centres of the lit air behind the signature and the six project labels.
-const titles=[[.185,.615],[.21,.49],[.75,.56],[.19,.27],[.74,.67],[.20,.63],[.78,.29]];
+const titles=[[.185,.615],...shots.map(s=>compositions[s.layout].light)];
 // Allow a loading indicator paint even on browsers without parallel GL
 // compilation. A hidden document must not depend on a running rAF clock.
 const breathe=()=>new Promise(resolve=>document.hidden?setTimeout(resolve,0):requestAnimationFrame(resolve));
@@ -138,7 +138,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   }
   const ink=new T.Color().setRGB(u.uInk.value.x,u.uInk.value.y,u.uInk.value.z);
   const caster=new T.Raycaster();
-  let frames,frame,aspect=0,width=0,height=0,shadowStamp='',movingOnCPU=false;
+  let frames,detailFrames,frame,aspect=0,width=0,height=0,shadowStamp='',movingOnCPU=false;
   let pixelBudget=small?(slow?432000:1390000):2400000;
   function expose(eye,prime=false){
     // The colour buffer is premultiplied. Opaque ink here must match the
@@ -223,6 +223,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     if(aspect!==gate.width/gate.height){
       aspect=gate.width/gate.height;
       frames=getFrames(aspect,lock.groove);
+      detailFrames=getFrames(aspect,lock.groove,true);
       lock.layout(frames);silk.layout(frames);
       u.uMobile.value=inPortrait(aspect);
       u.uRoom.value=roomScale(aspect);
@@ -260,11 +261,11 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const pullback=smooth(1.15,1.82,t);
     let wide=1;
     for(let i=0;i<PANORAMA-FIRST_KEY;i++){
-      const at=i+FIRST_KEY,piece=lock.beams[i];
+      const at=i+FIRST_KEY,piece=lock.keys[i];
       const w=orbit?.focus[i]??focusAt(t,at);
       if(!w)continue;
       wide-=w;
-      focalSubject.addScaledVector(localPoint(piece.pose,piece.long*.146),w);
+      focalSubject.addScaledVector(localPoint(piece.pose,piece.long*(.146+.16*piece.inspect)),w);
     }
     const distance=project(frame,focalSubject).d;
     const opening=1.-smooth(2.,2.81,t);
@@ -275,7 +276,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     u.uAperture.value=pullback*T.MathUtils.lerp(aperture,.00123,last)*(1-focus);
   }
   function draw({step:t,seconds=0,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
-    caption=0,page=Math.round(t),path,expanded=false,hoverResponse=1,moving=false},prime=false){
+    caption=0,page=Math.round(t),path,expanded=false,inspect=0,hoverResponse=1,moving=false},prime=false){
     if(!frames)return;
     if(slow&&!prime&&moving!==movingOnCPU){
       movingOnCPU=moving;
@@ -296,8 +297,8 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const title=titles[page-2];
     if(title)u.uCaption.value.set(title[0],title[1],caption,+expanded);
     else u.uCaption.value.z=0;
-    lock.pose(t,id,focus,hover,seconds,drag,hoverResponse,orbit);
-    frame=orbit?.frame??mainCamera(frames,t);
+    lock.pose(t,id,focus,hover,seconds,drag,hoverResponse,orbit,inspect);
+    frame=lensAt(frames,detailFrames,t,path,inspect,orbit);
     // Translate the eye, not the projection or the hit areas. The physical
     // displacement is largest when the individual pieces fill the well.
     if(mouseX||mouseY){
@@ -323,7 +324,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     // The alpha channel records coverage by timber. Its mip chain gives a
     // wide, stable penumbra on the floor below. The full-resolution depth
     // serves the narrow contact shadows and the light shafts above it.
-    const stamp=t.toFixed(4)+'/'+aspect+(f>=1?'':'/'+drag.toFixed(3)+'/'+Math.round(seconds*24));
+    const stamp=t.toFixed(4)+'/'+aspect+(f>=1?'':'/'+drag.toFixed(3)+'/'+Math.round(seconds*24)+'/'+inspect.toFixed(4));
     if(t>=1.12&&(orbit||shadowStamp!==stamp)){
       shadowStamp=stamp;
       const spread=smooth(.03,.77,f);
@@ -367,7 +368,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     return project(frame,localPoint(b.pose,part*b.long*.5));
   }
   function position(){
-    return {eye:u.uEye.value.toArray(),direction:frame.q.toArray(),pulls:lock.beams.slice(0,PANORAMA-FIRST_KEY).map(b=>b.pull),
+    return {eye:u.uEye.value.toArray(),direction:frame.q.toArray(),pulls:lock.keys.map(b=>b.pull),
       beams:lock.beams.map(b=>[...b.pose.p.toArray(),...b.pose.q.toArray()])};
   }
   // Warm every material while loading, including the two initially
@@ -395,7 +396,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const pw=Math.max(1,Math.round(width*tiny)),ph=Math.max(1,Math.round(height*tiny));
     target.setSize(pw,ph);plate.setSize(pw,ph);u.uPixels.value.set(pw,ph);
   }
-  for(const step of (slow?[2]:[0,2,5,PANORAMA-.55])){
+  for(const step of (slow?[2]:[0,2,Math.min(5,PANORAMA-1),PANORAMA-.55])){
     draw({step},true);
   }
   if(startWeave){

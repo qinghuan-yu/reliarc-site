@@ -1,42 +1,23 @@
 import {releaseTrack,release} from './release.js';
 import * as T from './lib/three.module.min.js';
-import {V,Q,apply,arrange,inPortrait,hallLayout,smooth,fade,keyLengths,keyGaps,mouth,displayTilt,roomScale,extensionAt} from './optics.js';
-import {PANORAMA,FIRST_KEY,subjects,framing} from './content.js';
+import {V,Q,apply,socketPose,arrange,inPortrait,hallLayout,smooth,fade,displayTilt,roomScale,extensionAt} from './optics.js';
+import {PANORAMA,FIRST_KEY,shots} from './content.js';
+import {sockets,mouth} from './slots.js';
 import {createFinish,grooveAt,wireRelief,inlayFinish} from './metal.js';
 
 const half=.469, bevel=.022;
 const quarter=Math.PI/2;
-const axis = (v,angle) => Q().setFromAxisAngle(v,angle);
-// Material follows the physical socket, independent of the project order.
-const jadeStock=new Set(['y21','z10','x02','y00','x00','y01','y02',
-  'z02','y10','z11','z12','x21','y22']);
 
 // X, Y, Z beams occupy alternating lanes. No two orthogonal shafts share
 // the same lane on their common transverse axis.
 export function lattice() {
-  const rows=[];
-  const add=(tag,p,q)=>rows.push({tag,p,q});
-  for(let j=0;j<3;j++) for(let k=0;k<3;k++){
-    add('x'+j+k,V(0,j*2-2.5,k*2-1.5),Q());
-    add('y'+j+k,V(j*2-2.5,0,k*2-2.5),axis(V(0,0,1),quarter));
-    add('z'+j+k,V(j*2-1.5,k*2-1.5,0),axis(V(0,1),quarter));
-  }
-  const keys=['y12','y21','x12','z10','x02','z22','y00','x22'];
-  const sorted=[...keys.map(key=>rows.find(row=>row.tag===key)),...rows.filter(r=>!keys.includes(r.tag))];
-  sorted[1].q=axis(V(0,0,1),-quarter);
-  sorted[4].q=axis(V(0,1),Math.PI);
-  return sorted.map((r,i)=>{
-    const note=i<keyLengths.length;
-    const long=note?keyLengths[i]:r.tag==='x22'?7.95:6.55+1.44*(.5+.5*Math.sin(i*13.44));
-    const head=note?4.07:long*.5;
-    const socket=note?mouth:0;
-    const seat=r.p.clone();
-    const q=r.q;
-    const p=apply(V(-head+long*.5),r);
-    const kind=framing[subjects[i]], jade=jadeStock.has(r.tag);
-    // Keep the fixed counter-end behind the tail, clear of the open cuts.
-    const back=note?3.765-(long-head):0;
-    return {...r,p,q,seat,head,kind,slot:note,socket,long,back,id:i,jade};
+  return sockets.map(({tag,id,kind,long,head,custom,stroke,gap,jade})=>{
+    const {p:seat,q}=socketPose(tag);
+    const p=V(-head+long*.5).applyQuaternion(q).add(seat);
+    const key=shots.findIndex(s=>s.id===id),slot=key>=0;
+    const back=custom?3.765-(long-head):0;
+    return {tag,p,q,seat,head,kind,key,slot,custom,socket:mouth,long,back,id,
+      jade,stroke,gap};
   });
 }
 
@@ -129,12 +110,13 @@ export function makeLock(uniforms) {
     seal:collar(.451,0,.046,.008),jadeRing:collar(half,.197,.357,.012),
     lip:collar(.214,.168,.039,.006), inset:collar(.18,.165,.299,.004),
     core:collar(.177,0,.024,.004), body:collar(.465,.439,.62,.005),
-    seat:collar(.502,.452,.06,.008), inner:collar(.46,.437,.46,.006),
+    seat:collar(.502,.452,.06,.008), recessed:collar(.465,.427,.06,.006),
+    inner:collar(.46,.437,.46,.006),
     base:collar(.455,0,.074,.007),rail:collar(.148,0,1,.006)};
   const data=lattice();
   const beams=data.map(b=>{
     const part=new T.Group();group.add(part);
-    const cuts=cutsByStyle[b.tag==='x22'?4:b.slot?b.id%4:b.kind];
+    const cuts=cutsByStyle[b.tag==='x22'?4:b.custom?b.id%4:b.kind];
     const mat=createFinish(uniforms,b,cuts);
     const head=-b.long*.5;
     function add(parent,geo,mat,x=0,y=0,z=0){
@@ -162,7 +144,7 @@ export function makeLock(uniforms) {
       hull=new T.Group();group.add(hull);
       hull.position.copy(b.seat); hull.quaternion.copy(b.q);
       add(hull,common.body,mat.sleeve,b.socket+.337);
-      add(hull,common.seat,mat.gold,b.socket);
+      add(hull,b.custom?common.seat:common.recessed,mat.gold,b.socket);
       add(hull,common.inner,mat.ochre,b.socket+.216);
       add(hull,common.base,mat.inside,b.socket+.505);
       // The rail runs below even the deepest shoulder. In the closed
@@ -170,10 +152,11 @@ export function makeLock(uniforms) {
       const tail=b.long-b.head, from=b.socket+.525;
       add(hull,common.rail,mat.bronze,(from+tail)*.5,-.269).scale.x=tail-from;
       const stoneBack=b.tag==='x12'||b.jade&&b.tag!=='x02';
-      add(hull,collar(.46,0,b.back,.015),stoneBack?mat.jade:mat.bronze,tail+b.back*.5);
+      if(b.back)add(hull,collar(.46,0,b.back,.015),stoneBack?mat.jade:mat.bronze,tail+b.back*.5);
     }
     return {...b,part,mat,model,hull,pose:{p:part.position,q:part.quaternion},pull:0};
   });
+  const keys=shots.map(s=>beams[s.id]);
   const macro=beams.find(b=>b.tag==='x22');
   const groove=apply(V(2.91,grooveAt(2.91),half+.004),macro);
   const spin=Q(),pivot=V(),delta=V();
@@ -190,8 +173,8 @@ export function makeLock(uniforms) {
       b.release=releaseTrack(b,m);
     }
   }
-  const lift=Q(), swivel=Q(), up=V(0,1);
-  function pose(t,selected,focus,hover,seconds,drag,hoverResponse=1,orbit) {
+  const lift=Q(), swivel=Q(), up=V(0,1), torsion=Q(),shaft=V(1);
+  function pose(t,selected,focus,hover,seconds,drag,hoverResponse=1,orbit,inspect=0) {
     const flight=t-(PANORAMA-1);
     const drift=(.054*Math.sin(seconds*.35)+drag)*(orbit?.sway??fade(1.35,2,2,2.95,t));
     swivel.setFromAxisAngle(up,drift);
@@ -202,13 +185,21 @@ export function makeLock(uniforms) {
       const {id,pose:{p,q}}=b;
       const stagger=b.release.delay;
       const burst=smooth(.035+stagger*.105,.51+stagger*.17,flight);
-      let pull=0;
+      let pull=0,roll=0;
+      b.inspect=0;
       if(b.slot){
-        const a=orbit?.pulls[id]??extensionAt(t,FIRST_KEY+id);
-        pull=a*(b.long-b.head-b.socket+keyGaps[id]);
-        // The six guides withdraw axially into the heart of the joint.
+        const a=orbit?.pulls[b.key]??extensionAt(t,FIRST_KEY+b.key);
+        const {bias,turn,sweep,inspect:study}=b.stroke;
+        const seat=b.long-b.head-b.socket;
+        // Linear bearings keep their exact axis until the tail clears
+        // the lip. The eased stroke is monotone even on rapid redirects.
+        pull=a*(1+bias*(1-a))*(seat+b.gap);
+        const free=smooth(.045,b.gap,pull-seat)*(1-smooth(0,.215,flight));
+        b.inspect=free*inspect;
+        roll=free*(turn+4*sweep*(1-free))+b.inspect*study;
+        // Withdraw the guides axially into the heart of the joint.
         const stow=smooth(0,.258,flight);
-        b.hull.visible=stow<1;
+        b.hull.visible=stow<1&&(b.custom||pull>0);
         b.hull.quaternion.copy(spin).multiply(b.q);
         b.hull.position.copy(b.seat).applyQuaternion(spin).add(pivot);
         b.hull.scale.x=1-.999*stow;
@@ -217,6 +208,7 @@ export function makeLock(uniforms) {
       q.copy(spin).multiply(b.q);
       p.copy(b.p).applyQuaternion(spin).add(pivot);
       if(pull)p.add(delta.set(-pull,0,0).applyQuaternion(q));
+      if(roll)q.multiply(torsion.setFromAxisAngle(shaft,roll));
       if(flight>0)release(b,flight);
       const light=b.mat.vars.uHover;
       light.value+=((hover===id?1:0)-light.value)*hoverResponse;
@@ -230,5 +222,5 @@ export function makeLock(uniforms) {
     const hit=hits.find(h=>h.object.parent.visible);
     return hit?.object.userData.index??-1;
   }
-  return {group,beams,layout,pose,groove,macro,pick,swivel};
+  return {group,beams,keys,layout,pose,groove,macro,pick,swivel};
 }

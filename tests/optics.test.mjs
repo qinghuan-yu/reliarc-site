@@ -33,7 +33,7 @@ test('The suspended lock presents an unobstructed full-jade face throughout its 
   }
 });
 
-test('All ten stops belong to one continuous perspective camera path',()=>{
+test('All stops belong to one continuous perspective camera path',()=>{
   for(const aspect of ratios){
     const frames=cameraPath(aspect);
     for(let i=0;i<=PANORAMA;i++){
@@ -48,7 +48,7 @@ test('All ten stops belong to one continuous perspective camera path',()=>{
     for(const id of keyGaps.keys()){
       const scene=FIRST_KEY+id;
       lock.pose(scene,-1,0,-1,0,0);
-      const beam=lock.beams[id];
+      const beam=lock.keys[id];
       const end=localPoint(beam.pose,-beam.long/2);
       const seat=apply(V(mouth),{p:beam.seat,q:beam.q});
       assert.ok(Math.abs(end.distanceTo(seat)-keyGaps[id])<1e-5);
@@ -146,7 +146,7 @@ function snapshot(frames,route){
   const frame=view?.frame??mainCamera(frames,step);
   const origin=view?.origin??carriageAt(step,frame.aspect);
   lock.pose(step,-1,0,-1,1.6,0,1,view);
-  return {frame,origin,pulls:lock.beams.slice(0,keyGaps.length).map(b=>b.pull)};
+  return {frame,origin,pulls:lock.keys.map(b=>b.pull)};
 }
 
 test('Every pair of stops moves only the original and requested keys, in both directions',()=>{
@@ -195,7 +195,10 @@ test('Redirects start at the current eye, carriage and extensions, even on a ski
       const after=snapshot(frames,route);
       assert.ok(after.frame.p.distanceTo(now.frame.p)<.001);
       assert.ok(after.origin.distanceTo(now.origin)<.001);
-      route.tick(6000);
+      // Redirection may include the full release. Finish the actual
+      // remaining rail even when its total length exceeds six seconds.
+      route.tick(route.tween.ms);
+      assert.equal(route.tween,null);
       assert.deepEqual(snapshot(frames,route),snapshot(frames,new Travel(dest)));
     }
   }
@@ -318,7 +321,7 @@ test('Orbit joins match the incoming rail at the hanging lock and the release la
   const at=f=>V(0,0,-1).applyQuaternion(f.q);
   for(const aspect of [.462,1.2,1.21,16/9,2.38]){
     const frames=cameraPath(aspect);
-    for(const [start,dest] of [[0,3],[0,8],[0,9],[9,0],[9,5],[4,9],[8,0]]){
+    for(const [start,dest] of [[0,3],[0,PANORAMA-1],[0,PANORAMA],[PANORAMA,0],[PANORAMA,5],[4,PANORAMA],[PANORAMA-1,0]]){
       const r=new Travel(start);
       r.aim(dest);
       const path=r.tween.path;

@@ -3,7 +3,8 @@ import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {server} from '../server.mjs';
 import {measureBinding} from './binding.mjs';
-import {works,subjects,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
+import {available,assignSlots} from '../site/slots.js';
+import {works,shots,notes,subjects,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
 
 const options={headless:true,args:['--enable-webgl','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']};
 const software=process.argv[2]==='software';
@@ -45,11 +46,11 @@ async function enter(p,url='/'){
   await p.waitForFunction(()=>window.shanhe&&document.querySelector('#loading').hidden);
   assert.equal((await state(p)).loading,1);
 }
-async function settled(p,n,url=chapterPath(n)){
+async function settled(p,n,url=chapterPath(n),limit=FOCUS){
   await p.waitForFunction(([n,step])=>{
     const s=shanhe.state();
     return s.page===n&&s.at===step&&!s.moving;
-  },[n,Math.min(n,FOCUS)]);
+  },[n,Math.min(n,limit)]);
   assert.equal(path(p),url);
   await noPanels(p);
 }
@@ -112,7 +113,7 @@ async function checkNavigation(){
   const c=await point(p,1),d=await point(p,20);
   assert.ok(c.x-a.x>28&&a.y-c.y>5&&c.x-a.x>3*(d.x-b.x)&&d.x>b.x,'physical parallax');
   assert.deepEqual((await state(p)).beams,home.beams);
-  for(const id of [0,1,2,3,4,5,6,18]){
+  for(const id of [...new Set([...notes.map(n=>n.beam),18])]){
     await clickAt(p,id);
     await p.waitForFunction(n=>shanhe.state().at>n+.1&&shanhe.state().at<n+.9,PANORAMA);
     const mid=await state(p);
@@ -126,12 +127,12 @@ async function checkNavigation(){
     assert.notDeepEqual(selected.direction,mid.direction);
     assert.notDeepEqual(selected.eye,mid.eye);
     if(n===FOCUS+works.length)assert.equal(await p.locator('.note:not([hidden]) a').getAttribute('href'),'/credits.html');
-    if(id===0){
-      await p.click('.verse:not([hidden]) .open-project');await settled(p,n,works[id].path);
+    if(id===shots[0].id){
+      await p.click('.verse:not([hidden]) .open-project');await settled(p,n,works[0].path);
       assert.deepEqual((await state(p)).eye,selected.eye);
       await p.keyboard.press('Escape');await settled(p,n);
       await p.keyboard.press('Escape');
-    }else if(id===1)await p.goBack();
+    }else if(id===shots[1].id)await p.goBack();
     else if(id===2)await p.mouse.wheel(0,-125);
     else await p.click('#back');
     await settled(p,PANORAMA);
@@ -142,11 +143,11 @@ async function checkNavigation(){
   await p.keyboard.press('Escape');
   await settled(p,PANORAMA);
   await p.click('#choose');
-  assert.equal(await p.locator('#objects .show').count(),7);
-  await p.locator('[data-select="2"]').focus();
+  assert.equal(await p.locator('#objects .show').count(),notes.length);
+  await p.locator('[data-select="'+shots[2].id+'"]').focus();
   await p.keyboard.press('Enter');await settled(p,FOCUS+2);
   await p.keyboard.press('Escape');await settled(p,PANORAMA);
-  assert.equal(await p.evaluate(()=>document.activeElement.dataset.select),'2');
+  assert.equal(await p.evaluate(()=>document.activeElement.dataset.select),String(shots[2].id));
   for(const key of ['m','/']){
     await p.keyboard.press(key);
     await settled(p,PANORAMA);
@@ -196,8 +197,8 @@ async function checkOrbits(){
     }
     assert.ok(departed);
     if(dest<PANORAMA){
-      assert.equal(end.id,dest-FIRST_KEY);
-      assert.ok(end.pulls[end.id]>7);
+      assert.equal(end.id,shots[dest-FIRST_KEY].id);
+      assert.ok(end.pulls[dest-FIRST_KEY]>7);
       assert.equal(await p.locator('#ticks [aria-current]').getAttribute('data-go'),String(dest));
     }
   }
@@ -226,11 +227,11 @@ async function checkOrbits(){
   await settled(p,first+2);
   assert.equal((await state(p)).pulls.filter(Boolean).length,1);
   await trace(()=>tick(PANORAMA),PANORAMA);
-  await clickAt(p,2);
+  await clickAt(p,shots[2].id);
   await settled(p,FOCUS+2);
   await trace(()=>tick(first),first);
   await tick(PANORAMA);
-  await p.waitForFunction(()=>shanhe.state().at>8.02&&shanhe.state().at<8.19);
+  await p.waitForFunction(n=>shanhe.state().at>n+.02&&shanhe.state().at<n+.19,last);
   await trace(()=>tick(first+3),first+3);
   await trace(()=>tick(PANORAMA),PANORAMA);
   await trace(()=>tick(first),first);
@@ -241,10 +242,19 @@ async function checkOrbits(){
 async function checkWorks(){
   const p=await page(1366,768);
   await enter(p,chapterPath(FIRST_KEY));
+  const overview=await state(p);
   await p.click('.verse:not([hidden]) .open-project');
+  await p.waitForFunction(()=>shanhe.state().inspect>.1&&shanhe.state().inspect<.9);
+  const closer=await state(p);
+  assert.notDeepEqual(closer.eye,overview.eye);
+  assert.deepEqual(closer.pulls,overview.pulls);
   for(const [i,work] of works.entries()){
     if(i)await p.click('#next-work');
     await settled(p,FIRST_KEY+i,work.path);
+    const current=await state(p);
+    assert.equal(current.inspect,1);
+    assert.deepEqual(current.pulls.flatMap((v,j)=>v?[j]:[]),[i]);
+    assert.equal(current.id,shots[i].id);
     const detail=p.locator('.verse:not([hidden]) .work-copy');
     assert.equal(await detail.locator('h1').textContent(),work.name);
     assert.equal(await detail.locator('p').textContent(),work.intro);
@@ -261,7 +271,7 @@ async function checkWorks(){
   }
   await enter(p,'/scene/terraces');await settled(p,PANORAMA);
   await p.close();
-  console.log('OK  6 in-scene detail views, project links, deep links and legacy URLs');
+  console.log('OK ',works.length,'in-scene detail views, project links, deep links and legacy URLs');
 }
 
 async function checkTouch(){
@@ -276,9 +286,9 @@ async function checkTouch(){
   assert.equal(site.mode,'webgl');
   assert.equal(await p.locator('.mast nav').isVisible(),false);
   for(let i=0;i<27;i++)assert.equal((await point(p,i)).hit,i);
-  for(let id=0;id<7;id++){
+  for(const [i,{beam:id}] of notes.entries()){
     const {x,y}=await point(p,id);
-    await p.touchscreen.tap(x,y);await settled(p,FOCUS+id);
+    await p.touchscreen.tap(x,y);await settled(p,FOCUS+i);
     assert.deepEqual((await state(p)).beams,site.beams);
     await p.tap('#back');await settled(p,PANORAMA);
   }
@@ -295,7 +305,7 @@ async function checkTouch(){
   await p.tap('.verse:not([hidden]) .open-project');await settled(p,4,works[1].path);
   await p.tap('#close-work');await settled(p,4);
   await p.close();
-  console.log('OK  simulated touch, portrait and landscape, 7 primary picks and reduced motion');
+  console.log('OK  simulated touch, portrait and landscape, all primary picks and reduced motion');
 }
 
 async function checkEntry(){
@@ -369,7 +379,7 @@ async function checkSilk(){
   console.log('OK  silk stays within its own groove as the wire lights up',bound);
   assert.equal(await p.locator('#loading.weaving').count(),0);
   assert.equal((await state(p)).mode,'webgl');
-  const samples=await p.evaluate(()=>{
+  const samples=await p.evaluate(hall=>{
     const canvas=document.querySelector('#stage');
     const gl=canvas.getContext('webgl2');
     function sample(step,seconds,left,top,w,h){
@@ -380,7 +390,7 @@ async function checkSilk(){
     }
     // The two braids turn around opposite sides of the plinth.
     // Sample each inside the bend with the camera fixed.
-    const regions=[[0,32,253,285,215],[0,825,232,268,202],[9,357,175,132,123],[9,654,363,141,129]];
+    const regions=[[0,32,253,285,215],[0,825,232,268,202],[hall,357,175,132,123],[hall,654,363,141,129]];
     return regions.map(([step,...region])=>{
       const start=sample(step,1.6,...region),eye=shanhe.state().eye;
       const next=sample(step,3.2,...region),moved=shanhe.state().eye;
@@ -392,7 +402,7 @@ async function checkSilk(){
       }
       return {step,eye,moved,change:changing*4/start.length,noise:noise*4/start.length};
     });
-  });
+  },PANORAMA);
   for(const s of samples){
     assert.deepEqual(s.eye,s.moved);
     assert.ok(s.change>.025&&s.noise<.002,JSON.stringify(s));
@@ -400,11 +410,11 @@ async function checkSilk(){
   assert.deepEqual(p.resources.filter(f=>f.endsWith('.webp')).sort(),surfaces);
   for(const [width,height] of [[320,568],[390,844],[640,360],[844,390],[1366,768]]){
     await p.setViewportSize({width,height});
-    const outside=await p.evaluate(async()=>{
+    const outside=await p.evaluate(async({focus,ids})=>{
       await new Promise(requestAnimationFrame);
       const errors=[];
-      for(let i=2;i<=16;i++){
-        shanhe.freeze(Math.min(10,i),Math.max(0,i-10));
+      for(let i=2;i<focus+ids.length;i++){
+        shanhe.freeze(Math.min(focus,i),ids[i-focus]??0);
         for(const el of document.querySelectorAll('.pin span,.verse:not([hidden]) .short-copy')){
           const r=el.getBoundingClientRect();
           if(r.left<-.5||r.right>innerWidth+.5||r.top<-.5||r.bottom>innerHeight+.5)
@@ -412,11 +422,95 @@ async function checkSilk(){
         }
       }
       return errors;
-    });
+    },{focus:FOCUS,ids:notes.map(n=>n.beam)});
     assert.deepEqual(outside,[],width+'x'+height+' '+JSON.stringify(outside));
   }
   await p.close();
   console.log('OK  moving ridges and plinth braids at a fixed camera, repeatable poses, captions and pin labels');
+}
+
+async function checkCatalogue(){
+  // Intercept just the catalogue in these isolated tabs. Test free and
+  // pinned assignments with identical URLs, controls and assets to a visit.
+  const free=available.length-works.length;
+  if(free<1)return;
+  const pinned=assignSlots(works);
+  const spare=available.filter(s=>!pinned.includes(s));
+  const rows=Array.from({length:free},(_,i)=>({
+    name:i===0?'Study & Tools':'Study '+(i+1),repo:'test-'+i,slug:'test-'+i
+  }));
+  const catalogue=`import {projects as existing,defineProjects} from '/projects.js?source';
+    export const projects=defineProjects([...${JSON.stringify(rows)},...existing]);`;
+  const count=available.length,hall=FIRST_KEY+count;
+  for(const simple of [false,true]){
+    const p=await page(390,844,{reducedMotion:'reduce',isMobile:true,hasTouch:true});
+    await p.route('**/projects.js',r=>r.fulfill({contentType:'text/javascript',body:catalogue}));
+    await enter(p,'/scene/test-0'+(simple?'?simple':''));
+    const check=async(n,url)=>{
+      await settled(p,n,url,hall+1);
+      assert.equal((await state(p)).mode,simple?'print':'webgl');
+    };
+    await check(FIRST_KEY,'/scene/test-0');
+    assert.equal(await p.locator('#ticks button').count(),hall+1);
+    const pin=p.locator('#objects .pin');
+    assert.equal(await pin.getAttribute('data-beam'),String(spare[0].id));
+    await pin.tap();
+    await check(FIRST_KEY,'/work/test-0');
+    assert.equal(await p.locator('.verse:not([hidden]) .work-copy h1').textContent(),rows[0].name);
+    await p.tap('#close-work');await check(FIRST_KEY,'/scene/test-0');
+    for(const [width,height] of [[320,568],[844,390],[390,844]]){
+      await p.setViewportSize({width,height});
+      const ok=await p.evaluate(()=>{
+        const box=document.querySelector('#next').getBoundingClientRect();
+        return [...document.querySelectorAll('#ticks button')].every(el=>{
+          const r=el.getBoundingClientRect();
+          return r.left>=0&&r.right<=box.left+.5&&r.bottom<=innerHeight&&r.height>=23;
+        })&&box.right<=innerWidth+12;
+      });
+      assert.ok(ok,'Crowded ticks at '+width+'x'+height);
+    }
+    for(const i of [...rows.keys(),free,count-1]){
+      const at=FIRST_KEY+i,work=i<free?rows[i]:works[i-free];
+      await p.tap('#ticks [data-go="'+at+'"]');
+      await check(at,'/scene/'+work.slug);
+      assert.equal(await p.locator('.verse:not([hidden]) .short-copy h1').textContent(),work.name);
+      const id=+(await pin.getAttribute('data-beam'));
+      assert.equal(id,(i<free?spare[i]:pinned[i-free]).id);
+      if(!simple){
+        const s=await state(p);
+        assert.deepEqual(s.pulls.flatMap((v,j)=>v?[j]:[]),[i]);
+        assert.equal((await point(p,id,1)).hit,id);
+      }
+    }
+    await p.tap('#ticks [data-go="'+hall+'"]');
+    await check(hall,'/scene/atrium');
+    for(const [width,height] of [[320,568],[844,390],[390,844]]){
+      await p.setViewportSize({width,height});
+      const blocked=await p.evaluate(async()=>{
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const errors=[];
+        for(let i=0;i<27;i++){
+          const {x,y}=shanhe.point(i);
+          const el=document.elementFromPoint(x*innerWidth,y*innerHeight);
+          const hit=el.closest('.pin')?.dataset.select??
+            (['stage','print'].includes(el.id)?shanhe.hit(x,y):-1);
+          if(Number(hit)!==i)errors.push([i,hit,el.outerHTML.slice(0,80),x*innerWidth,y*innerHeight]);
+        }
+        return errors;
+      });
+      assert.deepEqual(blocked,[],'Obscured tenon '+width+'x'+height+' '+JSON.stringify(blocked));
+    }
+    await p.focus('[data-select="'+spare[0].id+'"]');await p.keyboard.press('Enter');
+    await check(hall+1,'/scene/test-0-note');
+    await p.tap('#back');await check(hall,'/scene/atrium');
+    await p.focus('[data-select="'+pinned[0].id+'"]');await p.keyboard.press('Enter');
+    await check(hall+1+free,'/scene/'+notes[0].slug);
+    const files=p.resources.filter(url=>url.startsWith('/views/')&&url.endsWith('.webp'));
+    if(simple)assert.ok(files.length>=rows.length);
+    else assert.deepEqual(files,[]);
+    await p.close();
+  }
+  console.log('OK  spare slots, stable addresses, real taps, crowded rails and pre-rendered fallback');
 }
 
 async function checkFallback(){
@@ -432,9 +526,9 @@ async function checkFallback(){
   assert.equal(await p.locator('.mast nav').isVisible(),false);
   assert.ok(!p.resources.some(f=>f.includes('three.')||f.startsWith('/art/')));
   assert.ok(p.resources.includes(thumbnail(PANORAMA,'wide')));
-  for(let id=0;id<7;id++){
+  for(const [i,{beam:id}] of notes.entries()){
     assert.equal((await point(p,id)).hit,id);
-    await p.click('[data-select="'+id+'"]');await settled(p,FOCUS+id);
+    await p.click('[data-select="'+id+'"]');await settled(p,FOCUS+i);
     await p.click('#back');await settled(p,PANORAMA);
   }
   for(const [width,height,format] of [[820,940,'square'],[360,740,'portrait']]){
@@ -448,11 +542,11 @@ async function checkFallback(){
       assert.ok(x>0&&x<width&&y>0&&y<height);
       assert.equal(hit,id);
     }
-    await p.click('[data-select="1"]');await settled(p,FOCUS+1);
+    await p.click('[data-select="'+shots[1].id+'"]');await settled(p,FOCUS+1);
     await p.click('#back');await settled(p,PANORAMA);
   }
-  await p.click('#ticks [data-go="8"]');await settled(p,FIRST_KEY+5);
-  await p.click('.verse:not([hidden]) .open-project');await settled(p,FIRST_KEY+5,works[5].path);
+  await p.click('#ticks [data-go="'+(PANORAMA-1)+'"]');await settled(p,PANORAMA-1);
+  await p.click('.verse:not([hidden]) .open-project');await settled(p,PANORAMA-1,works.at(-1).path);
   await p.close();
   const still=await page(1152,648,{reducedMotion:'reduce'});
   const url=thumbnail(2,'wide');
@@ -487,11 +581,11 @@ async function checkSoftware(){
   const p=await page(1152,648,{reducedMotion:'reduce'});
   await enter(p);
   assert.equal((await state(p)).mode,'webgl');
-  const samples=await p.evaluate(()=>{
+  const samples=await p.evaluate(hall=>{
     const gl=document.querySelector('#stage').getContext('webgl2');
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     const image=new Uint8Array(w*h*4);
-    const frames=[0,1,2,4,5,8.47,9,10].map(step=>{
+    const frames=[0,1,2,4,5,hall-.53,hall,hall+1].map(step=>{
       shanhe.freeze(step,0,1.6);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,image);
       let min=255,max=0,energy=0;
@@ -502,7 +596,7 @@ async function checkSoftware(){
       return {range:max-min,energy,error:gl.getError()};
     });
     return {w,h,frames};
-  });
+  },PANORAMA);
   assert.ok(samples.w*samples.h<=435000,'Expected the software resolution budget');
   for(const frame of samples.frames){
     assert.equal(frame.error,0);
@@ -514,7 +608,7 @@ async function checkSoftware(){
 }
 
 try{
-  const suite=software?{software:checkSoftware}:{entry:checkEntry,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,touch:checkTouch,silk:checkSilk,fallback:checkFallback};
+  const suite=software?{software:checkSoftware}:{entry:checkEntry,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,touch:checkTouch,silk:checkSilk,fallback:checkFallback,catalogue:checkCatalogue};
   for(const [name,check] of Object.entries(suite)){
     if(process.argv[2]&&name!==process.argv[2])continue;
     await check();

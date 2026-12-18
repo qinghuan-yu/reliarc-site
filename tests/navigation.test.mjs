@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Travel,parseLocation,stepTime} from '../site/navigation.js';
-import {screens,chapterPath,works,FOCUS,PANORAMA,FIRST_KEY,subjects,pageFor,workAt} from '../site/content.js';
+import {screens,chapterPath,works,FOCUS,PANORAMA,FIRST_KEY,subjects,pageFor,workAt,shots,notes} from '../site/content.js';
 
 function finish(t){
   for(let i=0;t.tween&&i<1000;i++)t.tick(16.67);
@@ -10,22 +10,22 @@ function finish(t){
 }
 
 test('Every deep link resolves to its scene, project or branch',()=>{
-  assert.equal(screens.length,17);
+  assert.equal(screens.length,FOCUS+works.length+1);
   assert.equal(new Set(screens.map(x=>x.slug)).size,screens.length);
-  assert.equal(works.length,6);
+  assert.equal(shots.length,works.length);
   for(let n=0;n<screens.length;n++){
     const r=parseLocation(chapterPath(n)+'/');
     assert.equal(r.step,Math.min(n,FOCUS));
-    assert.equal(r.id,n>=FIRST_KEY&&n<PANORAMA?n-FIRST_KEY:Math.max(0,n-FOCUS));
+    assert.equal(r.id,shots[n-FIRST_KEY]?.id??notes[n-FOCUS]?.beam??0);
     assert.equal(pageFor(r.step,r.id),n);
   }
   for(const [i,p] of works.entries()){
-    assert.deepEqual(parseLocation(p.path),{step:FIRST_KEY+i,id:i,work:i});
+    assert.deepEqual(parseLocation(p.path),{step:FIRST_KEY+i,id:shots[i].id,work:i});
     assert.equal(workAt(FIRST_KEY+i),p);
     assert.equal(workAt(FOCUS+i),p);
   }
   assert.equal(subjects.length,27);
-  assert.deepEqual(subjects.slice(0,7),[0,1,2,3,4,5,6]);
+  for(const [i,note] of notes.entries())assert.equal(subjects[note.beam],i);
   for(let i=0;i<subjects.length;i++){
     const n=pageFor(FOCUS,i);
     assert.ok(n>=FOCUS&&n<screens.length);
@@ -33,15 +33,15 @@ test('Every deep link resolves to its scene, project or branch',()=>{
   }
   for(const url of ['/contact','/scene/contact'])assert.deepEqual(parseLocation(url),{step:PANORAMA,id:0});
   assert.deepEqual(parseLocation('/about'),{step:2,id:0});
-  assert.deepEqual(parseLocation('/work'),{step:FIRST_KEY,id:0});
+  assert.deepEqual(parseLocation('/work'),{step:FIRST_KEY,id:shots[0].id});
   assert.equal(parseLocation('/missing').step,0);
 });
 
-test('One continuous last scroll from the sixth key to the atrium, also in reverse',()=>{
+test('One continuous last scroll from the final key to the atrium, also in reverse',()=>{
   assert.deepEqual(parseLocation('/scene/release'),{step:PANORAMA,id:0});
   assert.deepEqual(parseLocation('/scene/terraces'),{step:PANORAMA,id:0});
   assert.equal(chapterPath(PANORAMA),'/scene/atrium');
-  assert.equal(PANORAMA,FIRST_KEY+6);
+  assert.equal(PANORAMA,FIRST_KEY+works.length);
   assert.ok(!screens.some(s=>s.slug==='release'));
   assert.equal(stepTime.length,PANORAMA);
   for(const dir of [1,-1]){
@@ -72,7 +72,7 @@ test('Opening and flight retain their reading time on direct trips and on the re
       if(r.step>PANORAMA-1&&r.step<PANORAMA){
         flight+=4;
         peak=Math.max(peak,Math.abs(r.tween.velocity)*1000);
-        if(r.step>8.12&&r.step<8.68)release+=4;
+        if(r.step>PANORAMA-.88&&r.step<PANORAMA-.32)release+=4;
       }
     }
     if(!from||!to)assert.ok(contact>=1500,'Silk crossed the visible grooves in '+contact+' ms');
@@ -90,13 +90,17 @@ test('Each through-stop preserves nonzero physical speed in both directions',()=
     const {parts}=t.tween;
     for(const [i,part] of parts.entries()){
       if(!i)continue;
-      const speed=(ms,section)=>{
+      const speed=ms=>{
         const route=new Travel(from);
         route.aim(to);route.tick(ms);
         const v=Math.abs(route.tween.velocity);
-        return v*section.length/Math.abs(section.to-section.from);
+        const position=route.tween.phase*route.tween.distance;
+        route.tick(.001);
+        const measured=(route.tween.phase*route.tween.distance-position)/.001;
+        assert.ok(Math.abs(v-measured)<1e-8);
+        return v;
       };
-      const left=speed(part.begin-.01,parts[i-1]),right=speed(part.begin+.01,part);
+      const left=speed(part.begin-.01),right=speed(part.begin+.01);
       assert.ok(left>0&&right>0);
       assert.ok(Math.abs(left-right)<1e-8,from+' to '+to+' at '+part.from);
     }

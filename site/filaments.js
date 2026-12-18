@@ -347,7 +347,7 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
   const group=new Group();
   const lifted=bridge(shared),{stream:silk,reflection}=braids(shared,small);
   group.add(opening,lifted,silk);
-  const cords=lock.beams.filter(b=>b.slot).map(b=>{
+  const cords=lock.keys.map(b=>{
     const thread=connecting(shared,b);group.add(thread);return thread;
   });
   let tails=[],halo;
@@ -368,12 +368,12 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
     silk.level((small?.71:.618)*smooth(.5,1.24,t));
     lifted.position.copy(first.pose.p);
     lifted.quaternion.copy(first.pose.q);
-    lifted.level(Math.max(orbit?.bridge??bridgeAt(t),smooth(.38,.96,flight)));
+    lifted.level(Math.max(first.slot?(orbit?.bridge??bridgeAt(t)):0,smooth(.38,.96,flight)));
     halo.level(.184*fade(.162,.35,.434,.8,flight));
     if(halo.visible)halo.follow();
     shared.uThreadPower.value=0;
     for(let i=0;i<cords.length;i++){
-      const b=lock.beams[i],c=cords[i];
+      const b=lock.keys[i],c=cords[i];
       const span=b.pull-b.long+b.head+b.socket;
       const power=smooth(-.09,.19,span)*(1-smooth(.024,.153,flight));
       c.level(power);

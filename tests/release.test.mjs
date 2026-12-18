@@ -37,7 +37,7 @@ test('All 27 pieces clear each other from the first axial slide to the final tur
   for(const aspect of aspects){
     const frames=getFrames(aspect,lock.groove);
     lock.layout(frames);
-    // Opening the last project leaves the sixth tenon extended. A jump
+    // Opening the last project leaves its tenon extended. A jump
     // directly to the hall starts from a closed lock. Once clear of the
     // sockets, both versions of the release share the same trajectory.
     for(const latch of [1,0])for(let i=0;i<=(latch?160:72);i++){

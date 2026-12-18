@@ -102,7 +102,7 @@ test('The warm light follows the exposed gap and leaves no glow after the silk r
     const t=FIRST_KEY+id;
     set(t-.5);assert.equal(power.value,0);
     set(t);
-    const b=lock.beams[id],tail=localPoint(b.pose,-.5*b.long);
+    const b=lock.keys[id],tail=localPoint(b.pose,-.5*b.long);
     assert.ok(power.value>0&&power.value<=1);
     assert.ok(start.distanceTo(tail)<.05);
     assert.ok(Math.abs(start.distanceTo(end)-keyGaps[id])<.07);

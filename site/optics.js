@@ -1,4 +1,5 @@
-import {FIRST_KEY,PANORAMA,UNLATCHED} from './content.js';
+import {FIRST_KEY,PANORAMA,UNLATCHED,shots} from './content.js';
+import {mouth,compositions} from './slots.js';
 import {Vector3, Quaternion, Euler, Matrix4, MathUtils} from './lib/three.module.min.js';
 
 const {clamp, lerp, degToRad} = MathUtils;
@@ -37,13 +38,14 @@ export const localPoint = (pose,half) => apply(V(-half),pose);
 export const inPortrait = aspect => Number(aspect<=1.2);
 // Length, extension beyond the front face, and mouth position are shared
 // with the mechanical layout so the camera tracks the correct metal face.
-export const keyLengths=[6.16,6.4,5.45,6.26,5.93,6.7], keyGaps=[2.36,2.47,4.19,2.8,3.21,2.59], mouth=-2.86;
+export {mouth};
+export const keyLengths=shots.map(s=>s.long),keyGaps=shots.map(s=>s.gap);
 const lockAngles=[1.042,-.688,-.03];
 export const displayTilt=turn(...lockAngles).multiply(turn(1.405,-.504,.257).invert());
 // The orbit and insertion paths are measured in lock coordinates. The
 // enclosing room stays fixed while the suspended carriage changes height.
-export function getFrames(aspect, groove) {
-  const m=inPortrait(aspect),zoom=Math.max(1,1.52/aspect);
+export function getFrames(aspect,groove,inspect=false) {
+  const m=inPortrait(aspect);
   const square=m*smooth(.49,1.14,aspect);
   const cameras=[];
   function at(anchor,yaw,pitch,roll,depth,x,y,fov) {
@@ -53,20 +55,9 @@ export function getFrames(aspect, groove) {
   at(groove,.71,-.425,.063-.23*m,1.86*(1+.48*m),.51,.49,38);
   const lockDepth=m?14.32*Math.max(1+.46*square,.963/aspect):14.58*Math.max(1,1.56/aspect);
   at(V(),...lockAngles,lockDepth,m?.5:.696,m?.594+.044*square:.59,57);
-  at(V(-.5,-3.45,1.5),-.39,-.81,.79,Math.max(13.1*zoom*(1-.136*m),m*29.2),.61-.119*m+.045*square,.339+.265*m+.004*square,43);
-  at(V(1.5,3.62,-.5),-.69,.95,.847,Math.max(17.8*zoom*(1-.19*m),m*26),.435+.132*m,.51+.074*m+.052*square,42);
-  const tip=i=>mouth-keyLengths[i]-keyGaps[i];
-  const sideDepth=m?Math.max(22,21.25/aspect-3.2):Math.max(12.69,26.04/aspect);
-  at(V(tip(2),-.5,2.5),-.79,-.027,-.018,sideDepth,.081+.044*m+.05*square,.609+.014*m+.039*square,20+14*m);
-  if(m){
-    // Keep the lock and its extended tenon below the title on narrow screens.
-    at(V(.5,-1.5,-tip(3)),.58,.32,-.21,Math.max(34.7,19.3/aspect),.156+.143*square,.785+.058*square,35);
-    at(V(-tip(4),-2.5,2.5),.92,.26,.16,Math.max(34.85,19.7/aspect),.851-.132*square,.784+.06*square,34);
-    at(V(2.5,2.5,-tip(5)),-.72,.11,.125,Math.max(27,24/aspect),.862-.107*square,.67+.05*square,36);
-  }else{
-    at(V(.5,-1.5,-tip(3)),.71,.4,-.196,11.72*zoom,.121,.732,34);
-    at(V(-tip(4),-2.5,2.5),.94,.332,.253,12.02*zoom,.87,.742,34);
-    at(V(2.5,2.5,-tip(5)),-.65,.106,.105,11.54*zoom,.858,.68,37);
+  for(const s of shots){
+    const frame=projectCamera(s,aspect);
+    cameras.push(inspect?inspectionLens(frame,s):frame);
   }
   at(V(),.04,1.294,0,14.6,.5,.5,57);
   cameras.joins=cameras.map((_,i)=>i>0 && i<PANORAMA?railJoin(cameras,i):null);
@@ -74,6 +65,80 @@ export function getFrames(aspect, groove) {
   return cameras;
 }
 
+export function socketPose(tag){
+  const j=tag[1]*2,k=tag[2]*2,a=tag[0];
+  const p=a==='x'?V(0,j-2.5,k-1.5):a==='y'?V(j-2.5,0,k-2.5):V(j-1.5,k-1.5,0);
+  const q=a==='y'?Q().setFromAxisAngle(V(0,0,1),tag==='y21'?-Math.PI/2:Math.PI/2):
+    Q().setFromAxisAngle(V(0,1),a==='z'?Math.PI/2:tag==='x02'?Math.PI:0);
+  return {p,q};
+}
+export const openTip=s=>localPoint(socketPose(s.tag),s.long+s.gap-mouth);
+
+// Each camera is measured from a physical socket, never a chapter number.
+// The first six lenses retain their individually composed gates. Spare
+// sockets use an axial three-quarter view aligned to their own slide.
+export function projectCamera(s,aspect){
+  const m=inPortrait(aspect),zoom=Math.max(1,1.52/aspect);
+  const square=m*smooth(.49,1.14,aspect);
+  const at=(anchor,yaw,pitch,roll,depth,x,y,fov)=>
+    cameraAt(anchor,turn(yaw,pitch,roll),depth,x,y,aspect,fov);
+  const tip=mouth-s.long-s.gap;
+  switch(s.tag){
+    case 'y12':return at(V(-.5,-3.45,1.5),-.39,-.81,.79,Math.max(13.1*zoom*(1-.136*m),m*29.2),.61-.119*m+.045*square,.339+.265*m+.004*square,43);
+    case 'y21':return at(V(1.5,3.62,-.5),-.69,.95,.847,Math.max(17.8*zoom*(1-.19*m),m*26),.435+.132*m,.51+.074*m+.052*square,42);
+    case 'x12':return at(V(tip,-.5,2.5),-.79,-.027,-.018,m?Math.max(22,21.25/aspect-3.2):Math.max(12.69,26.04/aspect),.081+.044*m+.05*square,.609+.014*m+.039*square,20+14*m);
+    case 'z10':return m?at(V(.5,-1.5,-tip),.58,.32,-.21,Math.max(34.7,19.3/aspect),.156+.143*square,.785+.058*square,35)
+      :at(V(.5,-1.5,-tip),.71,.4,-.196,11.72*zoom,.121,.732,34);
+    case 'x02':return m?at(V(-tip,-2.5,2.5),.92,.26,.16,Math.max(34.85,19.7/aspect),.851-.132*square,.784+.06*square,34)
+      :at(V(-tip,-2.5,2.5),.94,.332,.253,12.02*zoom,.87,.742,34);
+    case 'z22':return m?at(V(2.5,2.5,-tip),-.72,.11,.125,Math.max(27,24/aspect),.862-.107*square,.67+.05*square,36)
+      :at(V(2.5,2.5,-tip),-.65,.106,.105,11.54*zoom,.858,.68,37);
+  }
+  const axis=s.tag[0],head=openTip(s);
+  const mount=turn(axis==='x'?-Math.PI/2:0,axis==='y'?-Math.PI/2:0,0);
+  const high=s.layout==='high',side=s.layout==='west'?1:-1;
+  const angle=side*(.66+.034*(s.id%4));
+  const q=mount.multiply(turn(angle,high?.097:.3,-side*(.132+.027*(s.id%3))));
+  const depth=axis==='y'?(m?Math.max(24,16.8/aspect):12.8*zoom):m?Math.max(26,19.1/aspect):12.62*zoom;
+  return cameraAt(head,q,depth,.5-side*(m?.339-.113*square:.365),
+    (high?.64:.748)+m*(.023+.043*square),aspect,axis==='y'?38:42);
+}
+
+// Two rails share the same carriage and the same mechanical poses. Drive
+// the detail lens independently of how late the tail clears its sleeve.
+export function inspectionLens(base,s){
+  const {aspect}=base;
+  const m=inPortrait(aspect),phone=m*(1-smooth(.5,1.08,aspect));
+  const [yaw,pitch,roll,approach,dx,dy]=compositions[s.layout].lens;
+  const tip=openTip(s),p=project(base,tip);
+  const q=base.q.clone().multiply(turn(yaw,pitch,roll));
+  const gain=({below:.075,above:.15,side:.126,west:.077,east:.077,high:.122})[s.layout];
+  return cameraAt(tip,q,p.d*(1-approach-phone*gain),p.x+dx*(m?.59:1),
+    p.y+dy*(m?.64:1),aspect,base.fov*.885);
+}
+export function lensAt(frames,detail,t,path,amount,orbit){
+  const start=orbit?.frame??mainCamera(frames,t);
+  if(!amount)return start;
+  const end=path?orbitView(detail,path).frame:mainCamera(detail,t);
+  if(amount===1)return end;
+  const q=start.q.clone().slerp(end.q,amount);
+  const fov=2*MathUtils.radToDeg(Math.atan(1/lerp(lens(start),lens(end),amount)));
+  // Interpolating the two eye positions cuts the corner on the inside
+  // of the arc. Keep the end's projected centre on its intended path.
+  const pivot=V();
+  for(let i=0;i<shots.length;i++){
+    const w=orbit?.focus[i]??focusAt(t,FIRST_KEY+i);
+    if(w)pivot.addScaledVector(openTip(shots[i]),w);
+  }
+  const a=project(start,pivot),b=project(end,pivot);
+  return cameraAt(pivot,q,lerp(a.d,b.d,amount),lerp(a.x,b.x,amount),lerp(a.y,b.y,amount),start.aspect,fov);
+}
+
+const clearances=[0,0,1,...shots.map(s=>s.arc)];
+// The upper ledge intrudes into the well. Ease inward during the lift,
+// leaving more room on the underside routes that swing up past it.
+const last=shots.at(-1);
+clearances[PANORAMA-1]=last.tag==='z22'?last.arc:last.tag[0]==='y'?-5.3:-2.85;
 // A curved rail stays outside the occupied volume, especially while moving
 // from the underside of the first piece to the top of the second.
 function rail(frames,t) {
@@ -100,7 +165,7 @@ function rail(frames,t) {
   const localA=a.p.clone().applyQuaternion(a.q.clone().invert());
   const localB=b.p.clone().applyQuaternion(b.q.clone().invert());
   const v=localA.lerp(localB,f);
-  v.z+=Math.sin(f*Math.PI)*[0,0,1.,3.4,2.4,1.5,1.8,1,1.75][i];
+  v.z+=Math.sin(f*Math.PI)*clearances[i];
   if(i===PANORAMA-1){
     const m=inPortrait(aspect),sweep=smooth(.006,.388,f)*(1-smooth(.446,.972,f));
     const tilt=smooth(.17,.63,f)*(1-smooth(.71,.997,f));
@@ -151,7 +216,9 @@ export function mainCamera(frames,t) {
 export function roomScale(aspect){
   return inPortrait(aspect)?Math.max(2.048,1.304/aspect):Math.max(1.196,1.91/aspect);
 }
-const heights=[23.83,23.83,23.83,21.8,13.2,16.5,13.8,13.3,12.6];
+const heights=[23.83,23.83,23.83,...shots.map(s=>
+  !s.custom&&s.tag[0]==='y'?23.5:({below:21.8,above:13.2,side:16.5,west:13.8,east:13.3,high:12.6})[s.layout]
+)];
 export function carriageAt(t,aspect){
   const scale=roomScale(aspect),i=clamp(Math.floor(t),0,PANORAMA-1),u=t-i;
   const h=j=>j===PANORAMA?33.5-14.6*Math.sin(1.294)/scale:heights[j];
@@ -169,7 +236,8 @@ export function carriageAt(t,aspect){
 // Use these envelopes to sample a partially open drawer on interruption.
 export const extensionAt=(t,k)=>t>=UNLATCHED?0:fade(k-.88,k-.04,k+.022,k+.84,Math.min(t,PANORAMA-1));
 export const focusAt=(t,k)=>fade(k-.64,k,k,Math.min(k+.62,UNLATCHED),t);
-export const bridgeAt=t=>fade(FIRST_KEY-.24,FIRST_KEY,FIRST_KEY+.15,FIRST_KEY+.57,t);
+const bridgeStop=FIRST_KEY+shots.findIndex(s=>s.id===0);
+export const bridgeAt=t=>fade(bridgeStop-.24,bridgeStop,bridgeStop+.15,bridgeStop+.57,t);
 const keyStops=keyLengths.map((_,i)=>FIRST_KEY+i);
 function railSample(frames,t,latch=1){
   let frame=mainCamera(frames,t);
@@ -218,14 +286,16 @@ export function orbitView(frames,path,mix=path.mix){
   const {from,to,previous,latch}=path;
   if(path.retrace)return orbitView(frames,previous,(1-mix)*previous.mix);
   if(path.release)return railSample(frames,path.release,latch);
-  let route=orbits.get(path);
-  if(!route||route.frames!==frames){
+  if(!orbits.has(frames))orbits.set(frames,new WeakMap());
+  const cache=orbits.get(frames);
+  let route=cache.get(path);
+  if(!route){
     const a=previous?orbitView(frames,previous):railSample(frames,from,latch);
     const end=railSample(frames,to,latch);
-    route={frames,a,end,
+    route={a,end,
       entry:path.lead&&orbitJoin(frames,path,from,a,end),
       exit:path.tail&&orbitJoin(frames,path,to,end,a)};
-    orbits.set(path,route);
+    cache.set(path,route);
   }
   const {a,end}=route;
   if(mix===0)return a;

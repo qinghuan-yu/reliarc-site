@@ -81,7 +81,7 @@ export function releaseTrack(b,portrait){
   const side=(portrait?upright:forwards).includes(id)?1:-1;
   const anchor=b.seat.clone().multiplyScalar(1.94);
   for(const k of ['x','y','z'])if(k!==ax)anchor[k]+=.5;
-  // The last drawer is already extended when the latch opens.
+  // The long outside z22 shaft has extra clearance before it turns.
   anchor[ax]=side*(id===5?9.47:7.69+.6*Math.sin(id*1.27));
   const [x,y,z,v,w,h]=arcs[portrait][id];
   return {ax,anchor,mid:halfTurn(b,portrait),early:V(x,y,z),late:V(v,w,h),
