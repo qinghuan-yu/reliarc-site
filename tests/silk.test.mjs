@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {wireRelief,wireAt,grooveAt} from '../site/metal.js';
-import {makeWeave} from '../site/weave.js';
+import {makeWeave,windRate} from '../site/weave.js';
 import {V,Q,getFrames,localPoint,roomScale,keyGaps} from '../site/optics.js';
 import {makeLock} from '../site/joinery.js';
 import {makeSilk} from '../site/filaments.js';
@@ -70,7 +70,9 @@ test('Both arms grow independently to the same seam, with no triangles bridging 
     const indices=cloth.geometry.index.array;
     for(let i=0;i<indices.length;i+=6)assert.ok(!cuts.has(indices[i+2]));
     const timings=[...arms.values()];
-    assert.ok(new Set(timings.map(k=>k.end)).size>100);
+    // Timing is byte-packed. Even the smaller banks must reach the seam
+    // on many different frames rather than unveiling as one curtain.
+    assert.ok(new Set(timings.map(k=>k.end)).size>timings.length*.55);
     assert.ok(timings.filter(k=>Math.abs(k.a-k.b)>.1).length>timings.length*.45);
     const joined=at=>timings.filter(k=>k.end<=at).length/timings.length;
     assert.ok(joined(.38)>0&&joined(.6)>.08&&joined(.6)<.3);
@@ -113,10 +115,11 @@ test('The warm light follows the exposed gap and leaves no glow after the silk r
 
 test('Every opening strand retains its parent and lane up to the engraved face',()=>{
   const pose={p:V(0,1.5,2.5),q:Q()};
-  for(const [compact,count,lights] of [[false,377,263],[true,232,146]]){
+  assert.ok(windRate>0&&windRate<.17);
+  for(const [compact,count,lights] of [[false,170,121],[true,122,81]]){
     const cloth=makeWeave({}, {pose},compact);
     const {position}=cloth.geometry.attributes;
-    const lanes=[0,0,0];
+    const lanes=[0,0,0],bands=Array(10).fill(0);
     let last=-1;
     for(let i=0;i<position.count;i+=2){
       assert.equal(position.getX(i),position.getX(i+1));
@@ -126,10 +129,13 @@ test('Every opening strand retains its parent and lane up to the engraved face',
         assert.equal(position.getX(i),0);
         if(i)assert.equal(position.getX(i-1),1);
         lanes[id%3]++;last=id;
+        bands[cloth.geometry.attributes.fiber.getX(i)]++;
       }
     }
     assert.equal(position.getX(position.count-1),1);
     assert.equal(lanes.reduce((s,n)=>s+n),count);
+    assert.ok(bands.every(b=>b>=8));
+    assert.ok(bands.slice(0,6).reduce((a,b)=>a+b)>count*.68);
     assert.ok(Math.min(...lanes)>.29*count);
     assert.equal(cloth.children[0].geometry.attributes.position.count,lights);
     for(const t of [0,.47,.7,.94,1,1.12]){

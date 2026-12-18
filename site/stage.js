@@ -5,7 +5,7 @@ import {makeInscription} from './metal.js';
 import {makeRig} from './rig.js';
 import {sunSlope} from './skylight.js';
 import {makeSilk} from './filaments.js';
-import {makeWeave} from './weave.js';
+import {makeWeave,windRate} from './weave.js';
 import {makeAtrium} from './atrium.js';
 import {floorLevel} from './architecture.js';
 import {vertexShader,fragmentShader,edgeShader} from './optical-pass.js';
@@ -156,7 +156,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   const loadingEye=new T.PerspectiveCamera(42,1,.052,1100);
   loadingEye.layers.set(2);
   function wind(seconds,fill=1){
-    u.uWind.value=seconds*.34;
+    u.uWind.value=seconds*windRate;
     u.uFill.value=fill;
   }
   function showWeave(seconds,fill){

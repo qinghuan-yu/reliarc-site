@@ -1,6 +1,12 @@
 import * as T from './lib/three.module.min.js';
 import {inlay} from './metal.js';
 
+// Keep more contour lines on the six ridges than in the four streams
+// crossing the valley. The last bank is the single narrow gold thread.
+const ridges=[24,20,24,20,17,16,13,12,11,13];
+const smallRidges=[17,16,14,14,12,12,10,9,8,10];
+export const windRate=.12;
+
 // The opening and the inlay are a single indexed cloth. Two vertices per
 // sample form an antialiased ribbon. Its final position is measured in the
 // bronze key's coordinates, so it follows the same camera as the sculpture.
@@ -22,18 +28,18 @@ float peak(float x,float c,float a,float b){
 }
 float ridge(float x,float f,float band,float t){
   float phase=band*2.372+f*.71;
-  float breath=.016*sin(t*.53+phase+7.3*x)+.01*cos(x*13.4-t*.36+phase*2.);
-  float u=x+.047*sin(phase*.84)+.033*f+breath;
+  float breath=.011*sin(t*.53+phase+7.3*x)+.008*cos(x*13.4-t*.36+phase*2.);
+  float u=x+.043*sin(phase*.84)+.026*f+breath;
   float throb=sin(u*35.+phase-t*.89);
   u+=.0068*throb+.0032*cos(u*77.+phase*2.-t*1.22);
-  float left=.114*peak(u,-.04,.067,.036)+.238*peak(u,.164,.091,.037)
-      +.109*peak(u,.237,.023,.044)+.074*peak(u,.334,.038,.058);
+  float left=.114*peak(u,-.04,.067,.036)+.245*peak(u,.164,.087,.039)
+      +.12*peak(u,.237,.024,.043)+.079*peak(u,.334,.036,.058);
   float right=.074*peak(u,.641,.034,.043)+.119*peak(u,.738,.056,.024)
-      +.201*peak(u,.856,.044,.087)+.124*peak(u,.991,.025,.056);
+      +.223*peak(u,.856,.044,.091)+.124*peak(u,.991,.025,.056);
   float fine=sin(69.*u+phase-.65*t)+.71*sin(119.*u+.7*phase-1.16*t)
       +.39*cos(186.*u+t*.83+phase)+.19*sin(329.*u-t*.98);
   float r=mix(left,right,smoothstep(.4,.59,x));
-  return r*(.78+.21*cos(phase+u*4.+t*.42)+.125*throb+.046*fine);
+  return r*(.86+.124*cos(phase+u*4.+t*.42)+.088*throb+.036*fine);
 }
 vec3 pointOnThread(float s,out float join){
   float band=fiber.x, f=fiber.y, seed=fiber.z;
@@ -59,9 +65,9 @@ vec3 pointOnThread(float s,out float join){
   }else{
     float z=band-6.;
     float knot=.5+.5*sin(13.*x-.51*time+.89*z);
-    float swell=.027+.103*knot+.067*flank;
+    float swell=.029+.078*knot+.061*flank;
     float thickness=band>8.5?.17:1.;
-    float ripple=.043*sin(13.*x-.45*time+f*2.83+1.93*z);
+    float ripple=.035*sin(13.*x-.45*time+f*2.83+1.93*z);
     y=current+(f*swell+wind+ripple)*thickness+.056*flank-.038*exp(-33.*(x-.28)*(x-.28));
     y+=smoothstep(.58,.91,x)*(.035*sin(8.*x+.71*time+2.2*z)+.019*thickness);
     depth=1.07+.19*cos(x*11.-time*.51)+.118*f;
@@ -195,7 +201,7 @@ void main(){
     float crest=smoothstep(.11,.47,-f);
     float gleamBand=pow(.5+.5*cos(8.17*f+2.19*band+12.2*s-uTime*.64),5.);
     float glisten=glint*(.31+crest*.75+gleamBand*1.57);
-    gain*=mix(.54,1.,smoothstep(0.,2.,band))*(.61+.74*gleamBand+1.19*glisten+.57*crest);
+    gain*=mix(.89,1.13,smoothstep(0.,2.,band))*(.74+.63*gleamBand+1.15*glisten+.81*crest);
     col+=vec3(.44,.38,.31)*glisten;
   }
   float weave=.36+.58*light+.19*shift+.19*wave+gleam;
@@ -222,14 +228,13 @@ function threadTiming(id){
 
 export function makeWeave(shared,macro,compact){
   const uniforms={...shared,uTime:shared.uWind||shared.uTime,uFill:shared.uFill||{value:1}};
-  const bands=10, count=compact?24:39, divisions=compact?196:310;
+  const bands=compact?smallRidges:ridges,divisions=compact?208:320;
   const points=[],fibres=[],timing=[],indices=[],threads=[];
-  for(let band=0;band<bands;band++)for(let j=0;j<count;j++){
-    if(band===9 && j%3===1)continue;
-    const id=band*count+j, u=j/(count-1);
+  for(const [band,count] of bands.entries())for(let j=0;j<count;j++){
+    const id=threads.length, u=j/(count-1);
     const f=u-.5+.033*Math.sin(u*18+band*.85);
     const seed=(id*.61803398+.31)%1;
-    const gilt=+(band===9||band===8&&j%11===0||band===4&&j===13);
+    const gilt=+(band===9||band===8&&j%7===0||band===4&&j===9);
     const growth=threadTiming(id),seam=growth[2]/255;
     const cut=Math.round(seam*divisions);
     threads.push({id,growth,fiber:[band,f,seed,gilt]});
@@ -261,7 +266,7 @@ export function makeWeave(shared,macro,compact){
   cloth.frustumCulled=false;cloth.renderOrder=5;
   // A few bright points drift with their parent threads and settle with them.
   const dust=new T.BufferGeometry(),motes=[],labels=[],schedules=[];
-  for(let k=1;k<=(compact?146:263);k++){
+  for(let k=1;k<=(compact?81:121);k++){
     const seed=k*.754877666%1;
     const thread=threads[k*89%threads.length];
     motes.push(k*.38196601%1,k%4===2?0:seed*seed*(k%3===0?-.48:1),thread.id);
