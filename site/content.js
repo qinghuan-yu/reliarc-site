@@ -1,3 +1,4 @@
+import {draft} from './copy.js';
 import {projects} from './projects.js';
 
 export const works=projects;
@@ -13,24 +14,23 @@ export const isKey=n=>n>=FIRST_KEY && n<PANORAMA;
 // revisit the same subjects from other angles.
 export const subjects=[0,1,2,3,4,5,6, 0,3,2,4,2,0,1,5,4,1,2,4,5,2,3,0,4,3,6,6];
 export const framing=[0,1,2,0,2,1,3]; // left / right composition per subject
+const noteSlugs=['piano-room','models','notes'];
 export const notes=[
-  {slug:'piano-room',title:'琴房',copy:'同一段旋律，我会反复弹上几遍。\n只换左手的和弦，听它的语气怎么变。'},
-  {slug:'models',title:'建模手记',copy:'在数学建模队里，我负责把想法写成程序。\n换一组数据，原来的结论还成立吗？'},
-  {slug:'notes',title:'学习笔记',copy:'我习惯在笔记里留下提问的顺序。\n隔一段时间再看，就知道当初卡在了哪一步。'},
-  {slug:'decision-arena-note',title:'决策工具',copy:works[3].intro},
-  {slug:'melody-annotator-note',title:'旋律标注',copy:works[4].intro},
-  {slug:'esp32-gif-player-note',title:'口袋屏',copy:works[5].intro},
-  {slug:'signature',title:'清欢棫',credit:true}
-].map((n,i)=>({...n,label:works[i]?.name||'RELIARC LAB',kicker:works[i]?.name||'RELIARC LAB',side:framing[i]}));
+  ...works.map(({slug,name},i)=>({
+    slug:noteSlugs[i]||slug+'-note',title:draft.noteTitle,copy:draft.note,
+    label:name,kicker:name,side:framing[i]
+  })),
+  {slug:'signature',title:draft.signature,credit:true,label:'RELIARC',kicker:'RELIARC',side:3}
+];
 
 export const screens=[
-  {slug:'',label:'丝缕成山',title:'山河入榫',cue:'向下滚动'},
-  {slug:'veins',label:'丝入金纹',inscription:'RELIARC LAB'},
-  {slug:'lock',label:'天井悬锁',title:'清欢棫',copy:'写程序，弹钢琴，偶尔去看山。',cue:'下滑抽榫'},
-  ...works.map(({slug,name,label,kicker,copy},i)=>({
-    slug,title:name,label,kicker,copy,cue:i===works.length-1?'解开整把锁':'继续下滑'
+  {slug:'',label:'开篇',title:draft.title,cue:draft.hint},
+  {slug:'veins',label:'刻字',inscription:'RELIARC'},
+  {slug:'lock',label:'悬锁',title:draft.signature,copy:draft.profile,cue:draft.hint},
+  ...works.map(({slug,name,label,kicker,copy})=>({
+    slug,title:name,label,kicker,copy,cue:draft.hint
   })),
-  {slug:'atrium',label:'展厅全景'},
+  {slug:'atrium',label:'全景'},
   ...notes
 ];
 export const frameName = i => [screens[i].label, isKey(i) || i>=FOCUS ? screens[i].title : screens[i].inscription].join(' ').trim();

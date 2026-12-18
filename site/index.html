@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#15100e">
-  <meta name="description" content="清欢棫的个人主页。写程序，弹钢琴，偶尔去看山。这里收录了 Pianalysis、MCMer 和 Dialograph 等作品。">
-  <title>山河入榫 · RELIARC</title>
+  <meta name="description" content="RELIARC">
+  <title>RELIARC</title>
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
   <link rel="icon" href="/q.svg" type="image/svg+xml" sizes="any">
   <link rel="preload" as="font" href="/fonts/song.woff2" type="font/woff2" crossorigin>
@@ -31,17 +31,17 @@
     </header>
     <div id="verses"></div>
     <aside id="project-nav" aria-label="作品导航" hidden>
-      <button id="close-work"><svg><use href="#arrow"/></svg><span>返回</span></button>
-      <button id="next-work">下一件<svg><use href="#arrow"/></svg></button>
+      <button id="close-work" aria-label="返回"><svg><use href="#arrow"/></svg><span>返回占位</span></button>
+      <button id="next-work" aria-label="下一件作品">切换占位<svg><use href="#arrow"/></svg></button>
     </aside>
     <nav id="objects" aria-label="选择榫件"></nav>
     <span id="distant-label" aria-hidden="true" hidden></span>
     <p id="guide" role="status" aria-live="polite" class="hidden"></p>
     <footer class="control">
       <nav id="ticks" aria-label="镜头进度"></nav>
-      <button id="next"><span>向下滚动</span><svg><use href="#arrow"/></svg></button>
-      <button id="choose" hidden>点选榫件</button>
-      <button id="back" hidden><svg><use href="#arrow"/></svg>返回全景</button>
+      <button id="next" aria-label="向下滚动"><span>提示占位</span><svg><use href="#arrow"/></svg></button>
+      <button id="choose" aria-label="点选榫件" hidden>点选占位</button>
+      <button id="back" aria-label="返回全景" hidden><svg><use href="#arrow"/></svg>返回占位</button>
     </footer>
   </main>
   <div id="loading" role="status">
@@ -56,8 +56,8 @@
     // Reserve the valley for the silk before the first module arrives.
     if(location.pathname==='/')document.getElementById('loading').classList.add('opening-load');
   </script>
-  <noscript><style>#loading,#journey{display:none}</style><h1>清欢棫</h1>
-    <p>写程序，弹钢琴，偶尔去看山。</p><a href="https://github.com/qinghuan-yu">GitHub</a>
+  <noscript><style>#loading,#journey{display:none}</style><h1>RELIARC</h1>
+    <p>此处为简介占位文字。</p><a href="https://github.com/qinghuan-yu" aria-label="GitHub">链接占位</a>
   </noscript>
   <script type="module" src="/main.js"></script>
 </body>

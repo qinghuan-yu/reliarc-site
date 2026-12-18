@@ -2,6 +2,7 @@ import {screens,works,notes,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCU
   isKey,pageFor,lockPin,pinAt,subjects} from './content.js';
 import {Travel,parseLocation,gestures} from './navigation.js';
 import {makePrint} from './print.js';
+import {draft} from './copy.js';
 
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
@@ -75,7 +76,8 @@ function visit(next){
   travel.aim(next.step,next.id,paused||staticMode);
   if(travel.tween&&travel.tween!==previousMove)travel.tween.departure=departure;
   if(isDetail)$('#close-work').focus({preventScroll:true});
-  document.title=(isDetail?works[next.work].name:screens[page].title||screens[page].label)+' · '+(screens[page].inscription||'RELIARC');
+  const title=(isDetail?works[next.work]:workAt(page))?.name||screens[page].title;
+  document.title=title?title+' · RELIARC':'RELIARC';
   redraw();
 }
 function exit(){
@@ -135,22 +137,23 @@ function verse(i){
   const anchor=item?'<a data-work="'+(Number(number)-1)+'" href="'+item.path+'">':'';
   const title=item?anchor+s.title+'</a>':s.title;
   const text=s.copy?'<p>'+s.copy.replace('\n','<br>')+'</p>':'';
-  const link=item?anchor.replace('<a ','<a class="open-project" ')+'项目详情 '+icon('arrow')+'</a>':'';
-  const credit=s.credit?'<a class="open-project" href="/credits.html">素材署名 '+icon('arrow')+'</a>':'';
+  const link=item?anchor.replace('<a ','<a class="open-project" aria-label="查看 '+item.name+' 详情" ')+draft.details+' '+icon('arrow')+'</a>':'';
+  const credit=s.credit?'<a class="open-project" href="/credits.html" aria-label="素材署名">'+draft.credit+' '+icon('arrow')+'</a>':'';
   const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i>'+item.type+'</div><h1>'+item.name+
-    '</h1><p>'+item.intro+'</p><a class="repository" href="'+item.source+'" target="_blank" rel="noopener">GitHub '+icon('external')+'</a></div>':'';
+    '</h1><p>'+item.intro+'</p><a class="repository" aria-label="在 GitHub 查看 '+item.name+'" href="'+item.source+'" target="_blank" rel="noopener">'+draft.source+' '+icon('external')+'</a></div>':'';
   return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1>'+title+'</h1>'+text+credit+link+'</div>'+more+'</section>';
 }
 verseLayer.innerHTML=screens.map((_,i)=>verse(i)).join('');
 $('#ticks').innerHTML=screens.slice(0,FOCUS).map((_,i)=>
   '<button data-go="'+i+'" aria-label="'+frameName(i)+'"></button>').join('');
 
-function pin(id,at,alt,action){
+function pin(id,at,alt,action,caption=alt){
   const p=document.createElement('button');
   p.className='pin';
   if(frame===PANORAMA)p.dataset.select=id;
   p.dataset.beam=id;p.dataset.at=at;
-  p.innerHTML='<i></i><span>'+alt+'</span>';
+  p.innerHTML='<i></i><span></span>';
+  p.lastChild.textContent=caption;
   p.setAttribute('aria-label',alt);
   p.onclick=action;
   p.onfocus=()=>setHover(id);
@@ -181,12 +184,12 @@ function showFrame(n){
   $('#choose').hidden=n!==PANORAMA;
   label.hidden=true;
   markers.replaceChildren();
-  if(n===2)pin(...lockPin,'下滑抽榫',()=>go(FIRST_KEY));
+  if(n===2)pin(...lockPin,'下滑抽榫',()=>go(FIRST_KEY),draft.hint);
   if(isKey(n)){
     const id=n-FIRST_KEY;
-    pin(id,pinAt[id],'查看 '+works[id].name,()=>openWork(id));
+    pin(id,pinAt[id],'查看 '+works[id].name,()=>openWork(id),works[id].name);
   }
-  if(n===PANORAMA)notes.forEach((note,i)=>pin(i,0,works[i]?.name||note.title,()=>choose(i)));
+  if(n===PANORAMA)notes.forEach((note,i)=>pin(i,0,note.credit?'查看素材署名':note.label,()=>choose(i),note.label));
   sizeMarkers();
 }
 function sizeMarkers(){

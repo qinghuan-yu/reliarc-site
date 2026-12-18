@@ -356,7 +356,7 @@ async function checkEntry(){
   });
   assert.ok(change<.6,'The hall layer must not flash over the ink ('+change+')');
   await p.evaluate(()=>shanhe.freeze(1));
-  assert.ok((await p.locator('#journey').getAttribute('aria-label')).includes('RELIARC LAB'));
+  assert.ok((await p.locator('#journey').getAttribute('aria-label')).endsWith('RELIARC'));
   await p.close();
   console.log('OK  delayed texture, two advancing banks of silk, continuous dark ground and engraved name');
 }
