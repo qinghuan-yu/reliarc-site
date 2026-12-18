@@ -42,6 +42,11 @@ export function wireAt(x,lane){
   return grooveAt(x)+lane*(.018+.5*(d+Math.sqrt(d*d+.000022)));
 }
 
+// The wave runs along the beam from right to left. Both endpoints of the
+// cut are real geometry. The tail extends past the camera's left gate.
+export const cutFrom=-.94,cutTo=3.938;
+export const binding={head:.554,bend:.875,tail:.953,hold:.037,polish:.044};
+
 // A raised, burnished lip at the mouth of each cut. Built once in local
 // coordinates so depth tests, shadow casters and hit tests see the same wire.
 export function wireRelief(half) {
@@ -49,7 +54,7 @@ export function wireRelief(half) {
   const sections=324,facets=8;
   for(let lane=-1;lane<=1;lane++){
     for(let i=0;i<=sections;i++){
-      const x=-.94+4.878*i/sections;
+      const x=MathUtils.lerp(cutFrom,cutTo,i/sections);
       const radius=.007+.002*Math.cos(1.4*x);
       const y=wireAt(x,lane);
       const edge=MathUtils.smoothstep(Math.min(i,sections-i),0,4);
@@ -80,9 +85,13 @@ float spacingAt(float x){
   float d=.008+.010*cos(x*1.67)+.009*sin(x*3.31);
   return .018+.5*(d+sqrt(d*d+.000022));
 }
+float bindTime(float x){
+  return x<=1.03?mix(${binding.tail},${binding.bend},(x+${-cutFrom})/(1.03+${-cutFrom})):
+    mix(${binding.bend},${binding.head},(x-1.03)/(${cutTo}-1.03));
+}
 float contactAt(float x,float stepNo){
-  float arc=clamp((x-1.03)/2.908,0.,1.);
-  return smoothstep(.865-.345*arc,.989-.341*arc,stepNo);
+  float t=bindTime(x);
+  return smoothstep(t,t+${binding.polish},stepNo);
 }
 `;
 

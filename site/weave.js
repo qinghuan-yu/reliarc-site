@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js';
-import {inlay} from './metal.js';
+import {inlay,binding,cutFrom,cutTo} from './metal.js';
 
 // Keep more contour lines on the six ridges than in the four streams
 // crossing the valley. The last bank is the single narrow gold thread.
@@ -41,6 +41,9 @@ float ridge(float x,float f,float band,float t){
   float r=mix(left,right,smoothstep(.4,.59,x));
   return r*(.86+.124*cos(phase+u*4.+t*.42)+.088*throb+.036*fine);
 }
+float threadX(float s){
+  return mix(1.03,${cutTo},s)-(1.03+${-cutFrom})*pow(max(0.,1.-s),8.);
+}
 vec3 pointOnThread(float s,out float join){
   float band=fiber.x, f=fiber.y, seed=fiber.z;
   float time=uTime;
@@ -77,11 +80,10 @@ vec3 pointOnThread(float s,out float join){
   y=mix(y,.635+(y-.618)*.72,uMobile);
   // Free ends stream towards the approaching face in successive waves.
   // The leading end is bound first. The binding front then travels upstream.
-  // Keep the last few centimetres of the trailing ends outside the gate.
   // The tangent probe samples just past the last point. GLSL pow has
   // undefined results for negative bases, even with an integer exponent.
   float freeEnd=max(0.,1.-s);
-  float localX=1.03+s*2.908-1.67*pow(freeEnd,10.);
+  float localX=threadX(s);
   float lane=mod(position.z,3.)-1.;
   float mark=spacingAt(localX)*lane;
   float settled=contactAt(localX,uStep);
@@ -98,17 +100,19 @@ vec3 pointOnThread(float s,out float join){
   // Extend only the loose ends to the outside of the full sensor.
   float span=mix(1./uGate.x,1.,smoothstep(.39,.625,abs(x-.5)));
   vec3 loose=vec3((2.*x-1.)*uAspect*uFocal*span,(1.-2.*y)*uFocal/uGate.y,-1.)*depth;
-  float hair=(seed-.5)*.007;
-  float sink=.0028-.009*smoothstep(.965,1.12,uStep);
+  float hair=(seed-.5)*.006*(1.-settled);
+  // Preserve the highlight until the curved wire has caught the light.
+  float sink=mix(.0064,-.002,smoothstep(.38,.96,settled));
   vec3 engraving=vec3(localX,channelAt(localX)+mark+hair,.469+sink);
   vec3 destination=(modelViewMatrix*vec4(engraving,1.)).xyz;
-  join=smoothstep(.721-.36*s,.981-.34*s,uStep+.018*f);
-  float gather=smoothstep(.614-.382*s,.94-.325*s,uStep+.021*f+.005*sin(band));
-  // Approach from in front of the solid face, then sink into the cut.
+  // Align to the actual point on the cut BEFORE its burnished lip lights
+  // up. Never drag the already seated tail sideways in screen space.
+  float until=bindTime(localX)-uStep;
+  float spread=.012*(.55+f)+.005*(1.+sin(band));
+  float gather=1.-smoothstep(${binding.hold}+spread+.047*pow(freeEnd,6.),.384+spread,until);
+  join=1.-smoothstep(-${binding.polish},.089,until);
   vec3 p=mix(loose,destination,gather);
-  p.z+=.16*sin(PI*gather);
-  float sweep=smoothstep(.42,.87,uStep)*(1.-smoothstep(.86,.986,uStep));
-  p.x-=uAspect*(.72+.46*seed)*sweep*pow(freeEnd,8.)*(1.-settled);
+  p.z+=.075*sin(PI*gather);
   return p;
 }
 // Two independent arms share a curve and a permanent seam. Collapse only

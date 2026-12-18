@@ -2,6 +2,7 @@ import {chromium} from 'playwright';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {server} from '../server.mjs';
+import {measureBinding} from './binding.mjs';
 import {works,subjects,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
 
 const options={headless:true,args:['--enable-webgl','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']};
@@ -363,6 +364,9 @@ async function checkEntry(){
 async function checkSilk(){
   const p=await page(1152,648,{reducedMotion:'reduce'});
   await enter(p);
+  const bound=await p.evaluate(measureBinding);
+  assert.ok(bound.samples>12000&&bound.tail>500&&bound.slip<.0031,JSON.stringify(bound));
+  console.log('OK  silk stays within its own groove as the wire lights up',bound);
   assert.equal(await p.locator('#loading.weaving').count(),0);
   assert.equal((await state(p)).mode,'webgl');
   const samples=await p.evaluate(()=>{
