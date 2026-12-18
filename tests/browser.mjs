@@ -1,0 +1,527 @@
+import {chromium} from 'playwright';
+import {once} from 'node:events';
+import assert from 'node:assert/strict';
+import {server} from '../server.mjs';
+import {works,subjects,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
+
+const options={headless:true,args:['--enable-webgl','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']};
+const software=process.argv[2]==='software';
+if(software)options.args.push('--use-angle=swiftshader');
+if(process.env.BROWSER!=='chromium')options.channel=process.env.BROWSER||'chrome';
+const browser=await chromium.launch(options);
+server.listen(0,'127.0.0.1');
+await once(server,'listening');
+const base=process.env.SHANHE_PREVIEW||'http://127.0.0.1:'+server.address().port;
+const errors=[];
+const surfaces=['/art/bounce.webp','/art/bronze.webp','/art/jade.webp'];
+const media=/^\/media\/|\/film\.|\/preload\.js|media-manifest|\.(mp4|vtt|webm|mov)(?:$|\?)/i;
+const state=p=>p.evaluate(()=>shanhe.state());
+const path=p=>new URL(p.url()).pathname;
+async function page(width,height,extra={}){
+  const p=await browser.newPage({viewport:{width,height},...extra});
+  p.setDefaultTimeout(18000);
+  p.resources=[];
+  p.on('request',r=>{
+    const u=new URL(r.url());
+    p.resources.push(u.pathname);
+    if(media.test(u.pathname)||u.origin!==base)errors.push('unexpected request '+r.url());
+  });
+  p.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url());});
+  p.on('pageerror',err=>errors.push(err.message));
+  p.on('console',m=>{
+    if(m.type()==='error'||/Shader Error|uninitialized variable|feedback loop|GL_INVALID|GL_OUT_OF_MEMORY|framebuffer not complete/i.test(m.text()))errors.push(m.text().slice(0,1024));
+  });
+  return p;
+}
+async function noPanels(p){
+  const old='.mast nav,#contact,#directory,#menu,#index,#shots,#works,#about,#find,#rest,#ambience,[href^="mailto:"]';
+  assert.equal(await p.locator(old).count(),0);
+  assert.equal(await p.locator('.mast .mark').isVisible(),true);
+  assert.ok(!p.resources.some(url=>/^\/(portfolio|sound|score)\.js$|^\/views\/[^/]+\.webp$/.test(url)));
+}
+async function enter(p,url='/'){
+  await p.goto(base+url+(url.includes('?')?'&':'?')+'inspect');
+  await p.waitForFunction(()=>window.shanhe&&document.querySelector('#loading').hidden);
+  assert.equal((await state(p)).loading,1);
+}
+async function settled(p,n,url=chapterPath(n)){
+  await p.waitForFunction(([n,step])=>{
+    const s=shanhe.state();
+    return s.page===n&&s.at===step&&!s.moving;
+  },[n,Math.min(n,FOCUS)]);
+  assert.equal(path(p),url);
+  await noPanels(p);
+}
+async function point(p,id,part=0){
+  return p.evaluate(([id,part])=>{
+    const {x,y}=shanhe.point(id,part);
+    return {hit:shanhe.hit(x,y),x:x*innerWidth,y:y*innerHeight};
+  },[id,part]);
+}
+async function clickAt(p,id){
+  const {x,y,hit}=await point(p,id);
+  assert.equal(hit,id);
+  await p.mouse.click(x,y);
+}
+async function checkNavigation(){
+  const p=await page(1280,720);
+  await enter(p);
+  assert.equal((await state(p)).mode,'webgl');
+  await settled(p,0);
+  const bytes=await p.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
+    .reduce((sum,e)=>sum+e.encodedBodySize,0));
+  console.log('Local initial load (body bytes)',bytes);
+  assert.equal(await p.locator('#ticks button').count(),FOCUS);
+  assert.equal(await p.locator('#ticks [data-go]').count(),PANORAMA+1);
+  for(let i=1;i<=PANORAMA;i++){
+    await p.mouse.wheel(0,106);
+    if(i===PANORAMA){
+      await p.waitForFunction(n=>{const s=shanhe.state();return s.at>n-.69&&s.at<n-.25;},i);
+      const passing=await state(p);
+      assert.ok(passing.moving);assert.equal(passing.aim,i);
+      assert.equal(path(p),chapterPath(i));
+    }
+    await settled(p,i);
+    if(i===2){
+      const before=(await state(p)).beams;
+      await p.mouse.move(692,345);await p.mouse.down();
+      await p.mouse.move(842,348,{steps:9});await p.mouse.up();
+      assert.notDeepEqual((await state(p)).beams,before);
+      assert.equal((await state(p)).aim,2);
+    }
+    if(i>=FIRST_KEY&&i<PANORAMA){
+      const id=i-FIRST_KEY;
+      assert.equal(await p.locator('.verse:not([hidden]) .short-copy h1').textContent(),works[id].name);
+      assert.equal(await p.locator('.verse:not([hidden]) .open-project').getAttribute('href'),works[id].path);
+    }
+  }
+  assert.deepEqual(p.resources.filter(f=>f.startsWith('/art/')||f.endsWith('.webp')).sort(),surfaces);
+  assert.equal(await p.locator('video,audio').count(),0);
+  const home=await state(p);
+  assert.equal(home.beams.length,27);
+  assert.equal(await p.locator('.mast nav').isVisible(),false);
+  assert.equal(await p.locator('.mast .mark').isVisible(),true);
+  assert.equal(await p.locator('#choose').isVisible(),true);
+  for(let i=0;i<subjects.length;i++)assert.equal((await point(p,i)).hit,i);
+  await p.mouse.move(118,420);
+  await p.waitForTimeout(685);
+  const a=await point(p,1),b=await point(p,20);
+  await p.mouse.move(1128,265);
+  await p.waitForTimeout(725);
+  const c=await point(p,1),d=await point(p,20);
+  assert.ok(c.x-a.x>28&&a.y-c.y>5&&c.x-a.x>3*(d.x-b.x)&&d.x>b.x,'physical parallax');
+  assert.deepEqual((await state(p)).beams,home.beams);
+  for(const id of [0,1,2,3,4,5,6,18]){
+    await clickAt(p,id);
+    await p.waitForFunction(n=>shanhe.state().at>n+.1&&shanhe.state().at<n+.9,PANORAMA);
+    const mid=await state(p);
+    assert.notDeepEqual(mid.eye,home.eye);
+    assert.deepEqual(mid.beams,home.beams);
+    assert.equal(mid.id,id);
+    const n=FOCUS+subjects[id];
+    await settled(p,n);
+    const selected=await state(p);
+    assert.deepEqual(selected.beams,home.beams);
+    assert.notDeepEqual(selected.direction,mid.direction);
+    assert.notDeepEqual(selected.eye,mid.eye);
+    if(n===FOCUS+works.length)assert.equal(await p.locator('.note:not([hidden]) a').getAttribute('href'),'/credits.html');
+    if(id===0){
+      await p.click('.verse:not([hidden]) .open-project');await settled(p,n,works[id].path);
+      assert.deepEqual((await state(p)).eye,selected.eye);
+      await p.keyboard.press('Escape');await settled(p,n);
+      await p.keyboard.press('Escape');
+    }else if(id===1)await p.goBack();
+    else if(id===2)await p.mouse.wheel(0,-125);
+    else await p.click('#back');
+    await settled(p,PANORAMA);
+    assert.deepEqual((await state(p)).beams,home.beams);
+  }
+  await clickAt(p,6);
+  await p.waitForFunction(n=>shanhe.state().at>n+.26,PANORAMA);
+  await p.keyboard.press('Escape');
+  await settled(p,PANORAMA);
+  await p.click('#choose');
+  assert.equal(await p.locator('#objects .show').count(),7);
+  await p.locator('[data-select="2"]').focus();
+  await p.keyboard.press('Enter');await settled(p,FOCUS+2);
+  await p.keyboard.press('Escape');await settled(p,PANORAMA);
+  assert.equal(await p.evaluate(()=>document.activeElement.dataset.select),'2');
+  for(const key of ['m','/']){
+    await p.keyboard.press(key);
+    await settled(p,PANORAMA);
+  }
+  await p.keyboard.press('Home');await settled(p,0);
+  await p.keyboard.press('End');await settled(p,PANORAMA);
+  await p.close();
+  console.log('OK  single flight, wheel, drag, 27 picks, parallax, dolly, history, keyboard, removed navigation, request audit');
+}
+
+async function checkOrbits(){
+  const p=await page(1366,768);
+  const first=FIRST_KEY,last=PANORAMA-1;
+  const tick=n=>p.click('#ticks [data-go="'+n+'"]');
+  await enter(p,chapterPath(first));
+  async function trace(click,dest,url){
+    const source=await state(p);
+    await p.evaluate(()=>{
+      window.motion=[];
+      function record(){
+        const {page,at,aim,pulls,direction,moving}=shanhe.state();
+        const expanded=document.querySelector('#journey').classList.contains('expanded');
+        motion.push({page,at,aim,pulls,direction,moving,expanded});
+        window.capture=requestAnimationFrame(record);
+      }
+      record();
+    });
+    await click();
+    await settled(p,dest,url);
+    const frames=await p.evaluate(()=>{
+      cancelAnimationFrame(window.capture);
+      return motion;
+    });
+    const end=await state(p);
+    assert.ok(frames.some(f=>f.moving&&f.at!==dest));
+    assert.notDeepEqual(end.direction,source.direction);
+    let departed=false;
+    for(const frame of frames){
+      if(frame.aim===dest)departed=true;
+      if(departed)assert.equal(frame.aim,dest,'Residual input changed the selected stop');
+      const viaHall=source.page>=FOCUS&&frame.page===PANORAMA;
+      assert.ok(viaHall||frame.page===source.page||frame.page===dest,'Unexpected caption '+frame.page);
+      if(frame.page===source.page&&source.work===undefined)assert.equal(frame.expanded,false);
+      for(const [i,pull] of frame.pulls.entries()){
+        if(i+FIRST_KEY!==dest&&i+FIRST_KEY!==source.page)assert.equal(pull,0,'Skipped key '+i);
+      }
+    }
+    assert.ok(departed);
+    if(dest<PANORAMA){
+      assert.equal(end.id,dest-FIRST_KEY);
+      assert.ok(end.pulls[end.id]>7);
+      assert.equal(await p.locator('#ticks [aria-current]').getAttribute('data-go'),String(dest));
+    }
+  }
+  // A fractional input before the click, then a long, dwindling stream.
+  // This used to drift through three more drawers in either direction.
+  async function inertialClick(to,sign){
+    await p.mouse.wheel(0,17*sign);
+    await tick(to);
+    assert.equal(await p.locator('#ticks [aria-current]').getAttribute('data-go'),String(to));
+    for(let j=0;j<32;j++){
+      await p.waitForTimeout(33);
+      await p.mouse.wheel(0,sign*(16-j*.35));
+    }
+  }
+  await trace(()=>inertialClick(last,-1),last);
+  await trace(()=>inertialClick(first,1),first);
+  await trace(()=>tick(last),last);
+  await p.click('.verse:not([hidden]) .open-project');
+  await settled(p,last,works.at(-1).path);
+  await trace(()=>p.click('#next-work'),first,works[0].path);
+  await p.click('#close-work');await settled(p,last);
+  await trace(()=>tick(first),first);
+  await tick(last);
+  await p.waitForFunction(n=>shanhe.state().at>n+1,first);
+  await tick(first+2);
+  await settled(p,first+2);
+  assert.equal((await state(p)).pulls.filter(Boolean).length,1);
+  await trace(()=>tick(PANORAMA),PANORAMA);
+  await clickAt(p,2);
+  await settled(p,FOCUS+2);
+  await trace(()=>tick(first),first);
+  await tick(PANORAMA);
+  await p.waitForFunction(()=>shanhe.state().at>8.02&&shanhe.state().at<8.19);
+  await trace(()=>tick(first+3),first+3);
+  await trace(()=>tick(PANORAMA),PANORAMA);
+  await trace(()=>tick(first),first);
+  await p.close();
+  console.log('OK  direct project moves, residual scroll after a click, wraparound, retargeting and atrium');
+}
+
+async function checkWorks(){
+  const p=await page(1366,768);
+  await enter(p,chapterPath(FIRST_KEY));
+  await p.click('.verse:not([hidden]) .open-project');
+  for(const [i,work] of works.entries()){
+    if(i)await p.click('#next-work');
+    await settled(p,FIRST_KEY+i,work.path);
+    const detail=p.locator('.verse:not([hidden]) .work-copy');
+    assert.equal(await detail.locator('h1').textContent(),work.name);
+    assert.equal(await detail.locator('p').textContent(),work.intro);
+    assert.equal(await detail.locator('.repository').getAttribute('href'),work.source);
+    assert.equal(await p.locator('video').count(),0);
+  }
+  await p.click('#close-work');await settled(p,FIRST_KEY);
+  await p.click('.verse:not([hidden]) .open-project');await settled(p,FIRST_KEY,works[0].path);
+  await p.keyboard.press('Escape');await settled(p,FIRST_KEY);
+  await enter(p,works[1].path);
+  await p.click('#close-work');await settled(p,FIRST_KEY+1);
+  for(const [legacy,frame] of [['/work',FIRST_KEY],['/about',2],['/scene/contact',PANORAMA],['/contact',PANORAMA],['/scene/release',PANORAMA]]){
+    await enter(p,legacy);await settled(p,frame);
+  }
+  await enter(p,'/scene/terraces');await settled(p,PANORAMA);
+  await p.close();
+  console.log('OK  6 in-scene detail views, project links, deep links and legacy URLs');
+}
+
+async function checkTouch(){
+  const p=await page(390,844,{hasTouch:true,isMobile:true,deviceScaleFactor:2});
+  await enter(p,chapterPath(PANORAMA-1));
+  const session=await p.context().newCDPSession(p);
+  const contact=(type,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:165,y}]:[]});
+  await contact('touchStart',605);
+  for(const y of [577,491,396,322,217])await contact('touchMove',y);
+  await contact('touchEnd');await settled(p,PANORAMA);
+  const site=await state(p);
+  assert.equal(site.mode,'webgl');
+  assert.equal(await p.locator('.mast nav').isVisible(),false);
+  for(let i=0;i<27;i++)assert.equal((await point(p,i)).hit,i);
+  for(let id=0;id<7;id++){
+    const {x,y}=await point(p,id);
+    await p.touchscreen.tap(x,y);await settled(p,FOCUS+id);
+    assert.deepEqual((await state(p)).beams,site.beams);
+    await p.tap('#back');await settled(p,PANORAMA);
+  }
+  await p.setViewportSize({width:844,height:390});
+  await p.waitForFunction(()=>innerWidth>innerHeight);
+  await p.tap('[data-select="6"]');await settled(p,FOCUS+works.length);
+  assert.equal(await p.locator('.note:not([hidden]) a').getAttribute('href'),'/credits.html');
+  await p.tap('#back');await settled(p,PANORAMA);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.waitForFunction(()=>shanhe.state().paused);
+  await p.tap('#ticks [data-go="2"]');await settled(p,2);
+  await p.tap('#ticks [data-go="4"]');
+  await settled(p,4);
+  await p.tap('.verse:not([hidden]) .open-project');await settled(p,4,works[1].path);
+  await p.tap('#close-work');await settled(p,4);
+  await p.close();
+  console.log('OK  simulated touch, portrait and landscape, 7 primary picks and reduced motion');
+}
+
+async function checkEntry(){
+  const p=await page(1080,640);
+  // Keep the last rendered frame available between callbacks while an
+  // actual room texture is in flight. Production uses the default buffer.
+  await p.addInitScript(()=>{
+    const get=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,options){
+      return get.call(this,type,type==='webgl2'?{...options,preserveDrawingBuffer:true}:options);
+    };
+    window.sampleSilk=()=>{
+      const canvas=document.querySelector('#stage');
+      const gl=canvas.getContext('webgl2'),w=canvas.width,h=canvas.height;
+      const pixels=new Uint8Array(w*h*4);
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      let left=0,centre=0,right=0;
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i]<68)continue;
+        const x=i/4%w/w;
+        if(x<.21)left++;
+        if(x>.46&&x<.54)centre++;
+        if(x>.79)right++;
+      }
+      return {left,centre,right};
+    };
+  });
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  await p.route('**/art/bounce.webp',async r=>{await wait;await r.continue();});
+  const open=enter(p);
+  try{
+    await p.waitForFunction(()=>document.querySelector('#loading.weaving output')?.textContent==='24%');
+    await p.waitForFunction(()=>{
+      const {left,right}=sampleSilk();
+      return left>800&&right>800;
+    });
+    const early=await p.evaluate(()=>sampleSilk());
+    assert.ok(early.centre<(early.left+early.right)*.06,JSON.stringify(early));
+    assert.equal(await p.locator('.mast').isVisible(),false);
+    assert.equal(await p.locator('#loading .hairline').isVisible(),false);
+  }finally{release();}
+  await open;
+  assert.ok((await p.evaluate(()=>sampleSilk())).centre>700);
+  const change=await p.evaluate(()=>{
+    const gl=document.querySelector('#stage').getContext('webgl2');
+    const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+    const read=t=>{
+      shanhe.freeze(t);
+      const a=new Uint8Array(w*h*4);
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);
+      return a;
+    };
+    const a=read(.25),b=read(.25001);
+    let sum=0;
+    for(let i=0;i<a.length;i+=4)sum+=Math.abs(a[i]-b[i]);
+    return sum/(w*h);
+  });
+  assert.ok(change<.6,'The hall layer must not flash over the ink ('+change+')');
+  await p.evaluate(()=>shanhe.freeze(1));
+  assert.ok((await p.locator('#journey').getAttribute('aria-label')).includes('RELIARC LAB'));
+  await p.close();
+  console.log('OK  delayed texture, two advancing banks of silk, continuous dark ground and engraved name');
+}
+
+async function checkSilk(){
+  const p=await page(1152,648,{reducedMotion:'reduce'});
+  await enter(p);
+  assert.equal(await p.locator('#loading.weaving').count(),0);
+  assert.equal((await state(p)).mode,'webgl');
+  const samples=await p.evaluate(()=>{
+    const canvas=document.querySelector('#stage');
+    const gl=canvas.getContext('webgl2');
+    function sample(step,seconds,left,top,w,h){
+      shanhe.freeze(step,0,seconds);
+      const pixels=new Uint8Array(w*h*4);
+      gl.readPixels(left,canvas.height-top-h,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      return pixels;
+    }
+    // The two braids turn around opposite sides of the plinth.
+    // Sample each inside the bend with the camera fixed.
+    const regions=[[0,32,253,285,215],[0,825,232,268,202],[9,357,175,132,123],[9,654,363,141,129]];
+    return regions.map(([step,...region])=>{
+      const start=sample(step,1.6,...region),eye=shanhe.state().eye;
+      const next=sample(step,3.2,...region),moved=shanhe.state().eye;
+      const repeat=sample(step,1.6,...region);
+      let changing=0,noise=0;
+      for(let i=0;i<start.length;i+=4){
+        if(Math.abs(next[i]-start[i])>14)changing++;
+        if(Math.abs(repeat[i]-start[i])>2)noise++;
+      }
+      return {step,eye,moved,change:changing*4/start.length,noise:noise*4/start.length};
+    });
+  });
+  for(const s of samples){
+    assert.deepEqual(s.eye,s.moved);
+    assert.ok(s.change>.025&&s.noise<.002,JSON.stringify(s));
+  }
+  assert.deepEqual(p.resources.filter(f=>f.endsWith('.webp')).sort(),surfaces);
+  for(const [width,height] of [[320,568],[390,844],[640,360],[844,390],[1366,768]]){
+    await p.setViewportSize({width,height});
+    const outside=await p.evaluate(async()=>{
+      await new Promise(requestAnimationFrame);
+      const errors=[];
+      for(let i=2;i<=16;i++){
+        shanhe.freeze(Math.min(10,i),Math.max(0,i-10));
+        for(const el of document.querySelectorAll('.pin span,.verse:not([hidden]) .short-copy')){
+          const r=el.getBoundingClientRect();
+          if(r.left<-.5||r.right>innerWidth+.5||r.top<-.5||r.bottom>innerHeight+.5)
+            errors.push([i,el.textContent,r.left,r.right,r.top,r.bottom]);
+        }
+      }
+      return errors;
+    });
+    assert.deepEqual(outside,[],width+'x'+height+' '+JSON.stringify(outside));
+  }
+  await p.close();
+  console.log('OK  moving ridges and plinth braids at a fixed camera, repeatable poses, captions and pin labels');
+}
+
+async function checkFallback(){
+  const p=await page(1152,648);
+  await p.addInitScript(()=>{
+    const get=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      return type==='webgl2'?null:get.call(this,type,...args);
+    };
+  });
+  await enter(p,chapterPath(PANORAMA));
+  assert.equal((await state(p)).mode,'print');
+  assert.equal(await p.locator('.mast nav').isVisible(),false);
+  assert.ok(!p.resources.some(f=>f.includes('three.')||f.startsWith('/art/')));
+  assert.ok(p.resources.includes(thumbnail(PANORAMA,'wide')));
+  for(let id=0;id<7;id++){
+    assert.equal((await point(p,id)).hit,id);
+    await p.click('[data-select="'+id+'"]');await settled(p,FOCUS+id);
+    await p.click('#back');await settled(p,PANORAMA);
+  }
+  for(const [width,height,format] of [[820,940,'square'],[360,740,'portrait']]){
+    await p.setViewportSize({width,height});
+    const path=thumbnail(PANORAMA,format);
+    await p.waitForFunction(path=>getComputedStyle(document.querySelector('#print'),'::after')
+      .backgroundImage.includes(path),path);
+    await p.waitForFunction(path=>performance.getEntriesByType('resource').some(r=>r.name.endsWith(path)),path);
+    for(let id=0;id<27;id++){
+      const {x,y,hit}=await point(p,id);
+      assert.ok(x>0&&x<width&&y>0&&y<height);
+      assert.equal(hit,id);
+    }
+    await p.click('[data-select="1"]');await settled(p,FOCUS+1);
+    await p.click('#back');await settled(p,PANORAMA);
+  }
+  await p.click('#ticks [data-go="8"]');await settled(p,FIRST_KEY+5);
+  await p.click('.verse:not([hidden]) .open-project');await settled(p,FIRST_KEY+5,works[5].path);
+  await p.close();
+  const still=await page(1152,648,{reducedMotion:'reduce'});
+  const url=thumbnail(2,'wide');
+  let release;
+  const held=new Promise(resolve=>{release=resolve;});
+  await still.route('**'+url,async route=>{
+    await held;
+    await route.continue();
+  });
+  const requested=still.waitForRequest(base+url);
+  const opening=enter(still,chapterPath(2)+'?simple');
+  try{
+    await requested;
+    const waiting=await still.evaluate(async()=>{
+      await document.fonts.ready;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const el=document.querySelector('#loading');
+      return !el.hidden&&!el.classList.contains('done');
+    });
+    assert.ok(waiting,'The first still must arrive before the seal opens');
+  }finally{release();}
+  await opening;
+  assert.equal(still.resources.filter(u=>u===url).length,1);
+  assert.equal((await state(still)).page,2);
+  await still.close();
+  console.log('OK  unavailable WebGL keeps navigation and content usable');
+}
+
+// Exercise the reduced WebGL shaders separately from the stills used when
+// WebGL is entirely unavailable. Read back the same frame as the draw.
+async function checkSoftware(){
+  const p=await page(1152,648,{reducedMotion:'reduce'});
+  await enter(p);
+  assert.equal((await state(p)).mode,'webgl');
+  const samples=await p.evaluate(()=>{
+    const gl=document.querySelector('#stage').getContext('webgl2');
+    const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+    const image=new Uint8Array(w*h*4);
+    const frames=[0,1,2,4,5,8.47,9,10].map(step=>{
+      shanhe.freeze(step,0,1.6);
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,image);
+      let min=255,max=0,energy=0;
+      for(let i=1;i<image.length;i+=4*31){
+        const v=image[i];
+        min=Math.min(min,v);max=Math.max(max,v);energy+=v;
+      }
+      return {range:max-min,energy,error:gl.getError()};
+    });
+    return {w,h,frames};
+  });
+  assert.ok(samples.w*samples.h<=435000,'Expected the software resolution budget');
+  for(const frame of samples.frames){
+    assert.equal(frame.error,0);
+    assert.ok(frame.range>70,'Missing detail in a software frame');
+  }
+  assert.equal(new Set(samples.frames.map(f=>f.energy)).size,samples.frames.length);
+  await p.close();
+  console.log('OK  software WebGL renders distinct, non-empty frames from silk to closeup');
+}
+
+try{
+  const suite=software?{software:checkSoftware}:{entry:checkEntry,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,touch:checkTouch,silk:checkSilk,fallback:checkFallback};
+  for(const [name,check] of Object.entries(suite)){
+    if(process.argv[2]&&name!==process.argv[2])continue;
+    await check();
+  }
+  assert.deepEqual(errors,[]);
+} catch(e) {
+  for(const ctx of browser.contexts())for(const p of ctx.pages()){
+    const s=await state(p).catch(()=>({}));
+    console.error({url:p.url(),page:s.page,at:s.at,id:s.id,mode:s.mode,errors});
+  }
+  throw e;
+} finally{
+  await browser.close();server.close();
+}

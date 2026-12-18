@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#15100e">
+  <meta name="description" content="清欢棫的个人主页。写程序，弹钢琴，偶尔去看山。这里收录了 Pianalysis、MCMer 和 Dialograph 等作品。">
+  <title>山河入榫 · RELIARC</title>
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+  <link rel="icon" href="/q.svg" type="image/svg+xml" sizes="any">
+  <link rel="preload" as="font" href="/fonts/song.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="/fonts/garamond.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/panels.css">
+</head>
+<body>
+  <svg class="hidden" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="stamp" viewBox="0 0 40 40">
+      <path d="M1 18V1h23v7M31 1h8v17M1 23v16h14v-7M20 39h19V22M9 9h22v22H9Z"/>
+      <path fill="var(--gold)" stroke="none" d="M16 16h8v8h-8Z"/>
+    </symbol>
+    <symbol id="arrow" viewBox="0 0 42 18"><path d="M0 9h40M31 2l9 7-9 7"/></symbol>
+    <symbol id="external" viewBox="0 0 22 22"><path d="M1 21 20 2M12 2h8v8"/></symbol>
+  </svg>
+  <main id="journey" data-page="0" tabindex="-1">
+    <canvas id="stage" aria-hidden="true"></canvas>
+    <div id="print" hidden aria-hidden="true"></div>
+    <div class="wash" aria-hidden="true"></div>
+    <header class="mast">
+      <a href="/" class="mark" data-go="0" aria-label="RELIARC · 回到开篇"><svg><use href="#stamp"/></svg>RELIARC</a>
+    </header>
+    <div id="verses"></div>
+    <aside id="project-nav" aria-label="作品导航" hidden>
+      <button id="close-work"><svg><use href="#arrow"/></svg><span>返回</span></button>
+      <button id="next-work">下一件<svg><use href="#arrow"/></svg></button>
+    </aside>
+    <nav id="objects" aria-label="选择榫件"></nav>
+    <span id="distant-label" aria-hidden="true" hidden></span>
+    <p id="guide" role="status" aria-live="polite" class="hidden"></p>
+    <footer class="control">
+      <nav id="ticks" aria-label="镜头进度"></nav>
+      <button id="next"><span>向下滚动</span><svg><use href="#arrow"/></svg></button>
+      <button id="choose" hidden>点选榫件</button>
+      <button id="back" hidden><svg><use href="#arrow"/></svg>返回全景</button>
+    </footer>
+  </main>
+  <div id="loading" role="status">
+    <div class="seal" aria-hidden="true">
+      <div class="halo"><i></i></div>
+      <svg><use href="#stamp"/></svg>
+    </div>
+    <div class="hairline"><i></i></div>
+    <output>0%</output>
+  </div>
+  <script>
+    // Reserve the valley for the silk before the first module arrives.
+    if(location.pathname==='/')document.getElementById('loading').classList.add('opening-load');
+  </script>
+  <noscript><style>#loading,#journey{display:none}</style><h1>清欢棫</h1>
+    <p>写程序，弹钢琴，偶尔去看山。</p><a href="https://github.com/qinghuan-yu">GitHub</a>
+  </noscript>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

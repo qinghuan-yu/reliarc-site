@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f4ee">
+  <title>素材署名 · 山河入榫</title>
+  <link rel="icon" href="/q.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    html,body {height:auto;overflow:visible;background:var(--paper);color:var(--ink)}
+    body {width:min(90%,1160px);margin:auto;padding:1.6rem 0 8rem}
+    header,header a,nav,nav a {display:flex;align-items:center;gap:1.5rem}
+    header {border-bottom:1px solid #b7aa93;padding-bottom:1rem}
+    header a,nav a {min-height:44px;gap:.85rem;letter-spacing:.09em;font-size:15px}
+    header>a {font:700 20px/1 var(--roman);letter-spacing:.17em}
+    nav {border-top:1px solid #b7aa93;padding-top:1rem}
+    h1,h2 {font-weight:400;letter-spacing:.15em}
+    h1 {font-size:clamp(38px,5vw,76px);padding:clamp(48px,8vh,100px) 0}
+    section {display:grid;grid-template-columns:29% 1fr;gap:4%;padding:2.25rem 0;border-top:1px solid #b7aa93}
+    h2 {font-size:clamp(21px,2vw,29px)}
+    h2 b {margin-right:1.1em;font:700 1em var(--roman);color:var(--brass)}
+    section div {max-width:42em;font-size:clamp(15px,1.15vw,19px);line-height:2;letter-spacing:.035em}
+    p+p,ul {margin-top:1.1em}
+    ul {list-style:none;padding:0;margin-bottom:0}
+    li+li {margin-top:.55em}
+    main a {color:#775022;text-decoration:underline;text-underline-offset:.26em;text-decoration-thickness:1px}
+    a:hover {color:#a57130}
+    @media(max-width:760px){section{grid-template-columns:1fr;gap:1rem}nav a{font-size:14px}header>a{font-size:17px}nav{gap:1rem}}
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/"><img src="/q.svg" width="32" height="32" alt="">RELIARC</a>
+  </header>
+  <main>
+    <h1>素材署名</h1>
+    <section>
+      <h2><b>01</b>场景与材质</h2>
+      <div>
+        <p>山水、丝缕和榫卯的意象来自为《山河入榫》提供的 V4 单锁分镜与 V5 梯田概念设计。早期视觉研究也参考了《明日方舟》<a href="https://prts.wiki/w/怀黍离">怀黍离</a>和<a href="https://prts.wiki/w/黍">黍</a>的相关资料。</p>
+        <p>展厅、回廊、吊架与孔明锁由程序建模。下方的铜筹承台改编自本地《怀黍离》复刻工程的「千年之算」模型。浏览器使用 <a href="https://threejs.org/">Three.js r180</a> 实时绘制场景，遵循 <a href="/lib/three-license.txt">MIT 许可</a>。</p>
+        <p>墨铜与青玉的表面纹理由 AI 辅助生成。展厅的漫反射光照由 Blender Cycles 计算。静态模式所用的画面由本站三维场景导出。</p>
+      </div>
+    </section>
+    <section>
+      <h2><b>02</b>字体</h2>
+      <div>
+        <p>字体由本站提供，均遵循 SIL Open Font License 1.1。点击字体名可以查看各自的许可全文。</p>
+        <ul>
+          <li><a href="/fonts/noto-license.txt">Noto Serif SC</a> · 中文常规字重子集</li>
+          <li><a href="/fonts/garamond-license.txt">Cormorant Garamond</a> · The Cormorant Project Authors</li>
+          <li><a href="/fonts/plex-license.txt">IBM Plex Mono</a> · IBM Corp.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+  <nav aria-label="主导航"><a href="/">回到开篇</a><a href="/scene/atrium">展厅全景</a></nav>
+</body>
+</html>
