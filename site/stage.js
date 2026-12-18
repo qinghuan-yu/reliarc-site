@@ -51,9 +51,9 @@ function reflectionProxy(beams){
   const sleeves=beams.filter(b=>b.hull);
   const proxy=new T.InstancedMesh(new T.BoxGeometry(),mat,beams.length+sleeves.length);
   const matrix=new T.Matrix4(),size=V();
-  const oak=new T.Color(.159,.113,.084),jade=new T.Color(.113,.174,.138);
+  const oak=new T.Color(.159,.113,.084),jade=new T.Color(.188,.231,.101);
   for(const b of beams)proxy.setColorAt(b.id,b.jade?jade:oak);
-  sleeves.forEach((_,i)=>proxy.setColorAt(beams.length+i,oak));
+  sleeves.forEach((b,i)=>proxy.setColorAt(beams.length+i,b.jade?jade:oak));
   proxy.place=()=>{
     for(const b of beams){
       matrix.copy(b.part.matrixWorld).scale(size.set(b.long,.938,.938));

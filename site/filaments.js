@@ -191,7 +191,7 @@ function skein(shared,width,motion,seed,offsets=null,stream=false) {
 function connecting(shared,{id,long}){
   const {trace,rnd,finish}=skein(shared,.456,.87,id+202);
   // The fork on Dialograph leaves two distinct incisions. Use the same
-  // exit phase as the two branches in chasing(), just before the grille.
+  // exit phase as the two branches in chasing(), just before the end face.
   const edge=(long-.133)/long;
   const fork=[-.264+.099*Math.sin(edge*14-1.69),.271+.032*Math.sin(edge*14)];
   for(let i=0;i<64;i++){

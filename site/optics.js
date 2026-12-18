@@ -39,7 +39,7 @@ export const inPortrait = aspect => Number(aspect<=1.2);
 // with the mechanical layout so the camera tracks the correct metal face.
 export const keyLengths=[6.16,6.4,5.45,6.26,5.93,6.7], keyGaps=[2.36,2.47,4.19,2.8,3.21,2.59], mouth=-2.86;
 const lockAngles=[1.042,-.688,-.03];
-export const displayTilt=turn(...lockAngles).multiply(turn(.847,-.531,-.047).invert());
+export const displayTilt=turn(...lockAngles).multiply(turn(1.405,-.504,.257).invert());
 // The orbit and insertion paths are measured in lock coordinates. The
 // enclosing room stays fixed while the suspended carriage changes height.
 export function getFrames(aspect, groove) {
@@ -51,7 +51,7 @@ export function getFrames(aspect, groove) {
   }
   cameras.push({p:V(3.94,1.16,5.52),q:turn(1.983,-.64,-.035),aspect,fov:42});
   at(groove,.71,-.425,.063-.23*m,1.86*(1+.48*m),.51,.49,38);
-  const lockDepth=m?13.68*Math.max(1+.46*square,.963/aspect):13.5*Math.max(1,1.56/aspect);
+  const lockDepth=m?14.32*Math.max(1+.46*square,.963/aspect):14.58*Math.max(1,1.56/aspect);
   at(V(),...lockAngles,lockDepth,m?.5:.696,m?.594+.044*square:.59,57);
   at(V(-.5,-3.45,1.5),-.39,-.81,.79,Math.max(13.1*zoom*(1-.136*m),m*29.2),.61-.119*m+.045*square,.339+.265*m+.004*square,43);
   at(V(1.5,3.62,-.5),-.69,.95,.847,Math.max(17.8*zoom*(1-.19*m),m*26),.435+.132*m,.51+.074*m+.052*square,42);

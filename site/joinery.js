@@ -7,6 +7,9 @@ import {createFinish,grooveAt,wireRelief,inlayFinish} from './metal.js';
 const half=.469, bevel=.022;
 const quarter=Math.PI/2;
 const axis = (v,angle) => Q().setFromAxisAngle(v,angle);
+// Material follows the physical socket, independent of the project order.
+const jadeStock=new Set(['y21','z10','x02','y00','x00','y01','y02',
+  'z02','y10','z11','z12','x21','y22']);
 
 // X, Y, Z beams occupy alternating lanes. No two orthogonal shafts share
 // the same lane on their common transverse axis.
@@ -30,7 +33,7 @@ export function lattice() {
     const seat=r.p.clone();
     const q=r.q;
     const p=apply(V(-head+long*.5),r);
-    const kind=framing[subjects[i]], jade=[1,6,11,16,24].includes(i);
+    const kind=framing[subjects[i]], jade=jadeStock.has(r.tag);
     return {...r,p,q,seat,head,kind,slot:note,socket,long,id:i,jade};
   });
 }
@@ -95,16 +98,6 @@ function collar(outer,inner,depth,b=.009){
   const g=extrude(path,depth,b);
   return g.rotateY(quarter);
 }
-// The twenty-five cells are deep apertures. The floor of each cell is
-// the darker backing below the bronze lattice, visible on oblique passes.
-function screen(){
-  const path=outline(.456,.023);
-  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
-    const x=i*.174,y=j*.174,k=.077;
-    path.holes.push(contour([[x+k,y-k],[x+k,y+k],[x-k,y+k],[x-k,y-k]],true,.005));
-  }
-  return extrude(path,.126,.003,1).rotateY(quarter);
-}
 export const cutsByStyle=[
     [[-.58,.77,.48],[1.18,.63,.34]],
     [[-.91,.67,.39],[.62,.81,.53],[1.87,.48,.22]],
@@ -112,26 +105,28 @@ export const cutsByStyle=[
     [[.20,.95,.402],[1.45,.57,.39]],
     [[-1.89,.78,.45],[-.43,.83,.33]]
 ];
-function plank(length,cuts,bore,front,rear) {
-  const e=half-bevel, x=length*.5-bevel;
-  const start=-x+(bore?.34:front?.116:0),end=x-(rear?.116:0);
+function plank(length,cuts,bore,jade) {
+  // A softened lapidary bevel catches the skylight on the solid jade.
+  // Timber keeps the narrower arris of the individual mortises.
+  const edge=jade?.043:bevel;
+  const e=half-edge, x=length*.5-edge;
+  const start=-x+(bore?.34:0),end=x;
   const path=[[start,-e],[start,e]];
   for(const [at,w,h] of cuts){
-    const a=at-w*.5+bevel,b=at+w*.5-bevel;
+    const a=at-w*.5+edge,b=at+w*.5-edge;
     path.push([a,e],[a,e-h],[b,e-h],[b,e]);
   }
   path.push([end,e],[end,-e]);
-  return extrude(contour(path),half*2);
+  return extrude(contour(path,false,edge),half*2,edge,jade?4:3);
 }
 
 const twists=[2.39,.67,2.47,-1.08,.3,-.57,-.58,2.96,.6,.49,2.88,2.69,.42,2.3,.71,-.5];
 export function makeLock(uniforms) {
   const group=new T.Group();
-  const common={stud:collar(.164,0,.056,.012), plate:collar(.171,0,.013,.003),
-    grille:screen(),backing:collar(.452,0,.014,.003),seal:collar(.451,0,.046,.008),
-    rivet:new T.SphereGeometry(.016,10,8), jadeRing:collar(half,.197,.357,.012),
+  const common={stud:collar(.15,0,.056,.009), plate:collar(.171,0,.012,.003),
+    seal:collar(.451,0,.046,.008),jadeRing:collar(half,.197,.357,.012),
     lip:collar(.214,.168,.039,.006), inset:collar(.18,.165,.299,.004),
-    core:collar(.177,0,.024,.004), body:collar(.496,.471,2.44,.005),
+    core:collar(.177,0,.024,.004), body:collar(.465,.439,2.44,.005),
     seat:collar(.502,.452,.06,.008), inner:collar(.46,.437,.46,.006),
     base:collar(.455,0,.074,.007),stem:collar(.46,0,4.17,.015)};
   const data=lattice();
@@ -144,15 +139,12 @@ export function makeLock(uniforms) {
       const mesh=new T.Mesh(geo,mat);mesh.position.set(x,y,z);mesh.userData.index=b.id;
       parent.add(mesh);return mesh;
     }
-    const bore=b.kind===3 || b.id===3;
-    const cap=b.tag[0]==='y'&&b.id!==1;
-    const giltHead=b.id===1;
-    const front=!bore&&!giltHead&&![0,2,5,7,12,17].includes(b.id);
-    const rear=!cap&&b.id!==7&&b.id%4!==1;
-    const model=add(part,plank(b.long,cuts,bore,front,rear),mat.shaft);
-    const vent=sign=>{
-      add(part,common.backing,mat.inside,sign*(-head-.116));
-      add(part,common.grille,mat.grille,sign*(-head-.046));
+    const bore=b.kind===3||b.tag==='z10';
+    const model=add(part,plank(b.long,cuts,bore,b.jade),mat.shaft);
+    const stud=side=>{
+      const face=side*b.long*.5;
+      add(part,common.plate,mat.inside,face+side*.003);
+      add(part,common.stud,mat.gold,face+side*.009);
     };
     if(b.tag==='x22')add(part,wireRelief(half),inlayFinish(uniforms,mat.vars.uChosen));
     if(bore) {
@@ -160,20 +152,9 @@ export function makeLock(uniforms) {
       add(part,common.lip,mat.gold,head-.001);
       add(part,common.inset,mat.ochre,head+.164);
       add(part,common.core,mat.inside,head+.312);
-    } else if(front)vent(-1);
-    else if(giltHead)add(part,common.seal,mat.seal,head-.018);
-    else {
-      add(part,common.plate,mat.inside,head-.004);
-      add(part,common.stud,mat.gold,head-.028);
-      const pin=add(part,common.rivet,mat.gold,head-.057);
-      pin.scale.x=.6;
-    }
-    if(cap)add(part,common.seal,mat.seal,-head+.018);
-    else if(rear)vent(1);
-    else if(b.id!==7){
-      add(part,common.plate,mat.inside,-head+.004);
-      add(part,common.stud,mat.gold,-head+.028);
-    }
+    }else if(b.tag==='y21')add(part,common.seal,mat.seal,head-.018);
+    else if(!b.jade)stud(-1);
+    if(!b.jade)stud(1);
     let hull=null;
     if(b.slot){
       hull=new T.Group();group.add(hull);
@@ -182,7 +163,9 @@ export function makeLock(uniforms) {
       add(hull,common.seat,mat.gold,b.socket);
       add(hull,common.inner,mat.ochre,b.socket+.216);
       add(hull,common.base,mat.inside,b.socket+.505);
-      add(hull,common.stem,b.id===1?mat.bronze:mat.jade,b.socket+4.54);
+      // Opposite insets break up a long horizontal bar in the closed lock.
+      const stoneBack=b.tag==='x12'||b.jade&&b.tag!=='x02';
+      add(hull,common.stem,stoneBack?mat.jade:mat.bronze,b.socket+4.54);
     }
     return {...b,part,mat,model,hull,pose:{p:part.position,q:part.quaternion},pull:0};
   });

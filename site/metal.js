@@ -618,8 +618,10 @@ void main(){
     vec2 st=vec2(P.x*.241+.174*P.z,P.y*.272-.19*P.z)+uSeed;
     vec3 jade=texture2D(uJade,st,.73).rgb;
     float vein=sat(.43+(jade.g-.617)*2.97);
-    c=mix(vec3(.028,.057,.054),vec3(.266,.318,.278),vein)*level;
-    c+=vec3(.139,.155,.118)*smoothstep(.201,.51,jade.b)+.72*reflection+.86*edge;
+    float thin=smoothstep(uHalf-.7,uHalf,abs(P.x));
+    c=mix(vec3(.062,.101,.041),vec3(.325,.403,.199),vein)*(.57+.79*level);
+    c+=vec3(.27,.277,.085)*thin*(.29+.64*vein)+vec3(.099,.11,.089)*smoothstep(.201,.51,jade.b);
+    c+=.57*reflection+.84*edge;
     c*=ao;
   }else if(uKey<2.5){
     c=(vec3(.581,.401,.19)*(.31+.62*level)+.67*reflection+edge+bronze*.34)*ao;
@@ -629,11 +631,9 @@ void main(){
     c=vec3(1.,.627,.244)*(.31+.4*gloss+.116*uGlow)*(1.-smoothstep(-.14,.33,P.x));
   }else if(uKey<4.5){
     c=vec3(.019,.014,.009)+vec3(.194,.093,.012)*exp(-dot(P.yz,P.yz)*32.)*uGlow;
-  }else if(uKey<5.5){
+  }else{
     c=vec3(.644,.452,.251)*(.412+.44*sun+.14*upward)+.43*reflection+edge;
     c=mix(c,engraving(c,gloss),smoothstep(.67,.97,dom.x))*ao;
-  }else{
-    c=(vec3(.288,.21,.146)*(.56+.49*level)+reflection+edge)*(.31+.56*dom.x)*ao;
   }
   vec3 line=uThreadEnd-uThreadStart;
   float along=sat(dot(line,W-uThreadStart)/max(.001,dot(line,line)));
@@ -819,18 +819,23 @@ void main() {
     vec2 outerUV=vec2(vein.x*.314-.227*vein.z,vein.y*.381+.296*vein.z)+uSeed*.677;
     vec3 inner=texture2D(uJade,coreUV,1.84).rgb;
     vec3 jade=texture2D(uJade,outerUV,.4).rgb;
-    float cloud=sat(.47+(inner.g-.615)*2.36+(jade.g-.619)*1.89);
+    float cloud=sat(.52+(inner.g-.615)*2.22+(jade.g-.619)*1.42);
     float silk=smoothstep(.218,.491,jade.b);
-    float through=exp(-thickness(toLight)*(3.84-1.52*cloud));
+    float through=exp(-thickness(toLight)*(2.78-1.26*cloud));
     float trans=through*(1.-smoothstep(-.22,.42,dot(n,key)));
     float sideD=dom.y>dom.z?abs(P.z):abs(P.y);
     float thin=max(.71*end,smoothstep(.298,.488,sideD));
     float edgeGlow=exp(-6.8*depth)*(.22+.78*upward);
-    vec3 dense=mix(vec3(.017,.048,.045),vec3(.239,.302,.256),cloud);
-    c=dense*(.339+.489*upward+.491*sun);
-    vec3 transmitted=mix(vec3(.149,.217,.182),vec3(.45,.464,.359),cloud);
-    c+=transmitted*(.17+.53*cloud)*slip*(.77*trans+.32*thin+.45*edgeGlow);
-    c+=vec3(.158,.154,.124)*silk*(.45+.36*upward+.21*trans);
+    float hue=.5+.5*sin(13.64*uSeed);
+    vec3 dense=mix(vec3(.051,.087,.049),vec3(.257,.334,.212),cloud);
+    dense*=mix(vec3(.86,.968,1.12),vec3(1.12,1.02,.847),hue);
+    c=dense*(.674+.457*upward+.454*sun);
+    // The translucent end grain receives broad light from the atrium,
+    // including the unlit side of a thin shoulder.
+    vec3 transmitted=mix(vec3(.21,.267,.133),vec3(.625,.597,.31),cloud);
+    float halo=smoothstep(2.46,4.83,radius)*(.76+.24*upward)*(1.-uFlight*.77);
+    c+=transmitted*(.31+.53*cloud)*(.218*halo+(.69*trans+.32*thin+.48*edgeGlow)*(.61+.39*slip));
+    c+=vec3(.147,.159,.127)*silk*(.36+.26*upward+.26*trans);
     c+=vec3(.173,.186,.161)*pavingLight*(.46+.71*cloud)*slip;
     c+=gallery*(.049+.282*fresnel);
     c+=vec3(.174,.182,.17)*(.47*pale+.66*grazing+.24*window)*slip;
@@ -868,27 +873,6 @@ void main() {
     float gold=.071+.49*broad+.18*rim+uGlow*.21;
     c=(bronze*.54+vec3(.17,.092,.031)*lit+vec3(1.,.601,.189)*gold)*(.082+.968*mouth);
     c+=vec3(1.,.61,.216)*(.19+.17*uGlow)*mouth*mouth*sat(n.y+.2);
-  } else if(uKey>5.5){
-    // Burnished web, dark drilled cells. The light runs along actual lips.
-    float face=smoothstep(.67,.99,dom.x);
-    // A recessed frame returns a thin wash on the front lip. The
-    // rear of the recess stays dark even at a grazing viewing angle.
-    float pixels=.02*uPixels.y/(2.*uFocal*max(.1,-V.z));
-    float detail=smoothstep(.94,3.1,pixels);
-    float front=mix(.35,.91,face);
-    float brightEdge=.33+.67*detail;
-    float rimLight=.023+.141*rim*(.38+.62*broad);
-    c=(vec3(.243,.169,.105)+bronze*.667+.045*wood.x)*(.51+.56*lit);
-    c+=gallery*.36+polished*(.141+.47*rim*brightEdge)+softbox*1.71;
-    c+=vec3(1.,.85,.64)*rimLight;
-    c*=ao*front*(.53+.51*visibility);
-    float faceEdge=max(abs(P.y),abs(P.z));
-    float fillet=smoothstep(.429,.454,faceEdge)*(1.-smoothstep(.455,.466,faceEdge));
-    float gap=abs(abs(P.x)-.045);
-    c+=vec3(.183,.155,.10)*face*(.29+bright)*fillet*detail;
-    c+=vec3(.054,.038,.025)*(1.-face)*exp(-126.*gap);
-    c*=.73+.27*smoothstep(.01,.053,abs(P.x));
-    c=mix(min(c,vec3(.59,.542,.486)),c,detail);
   } else if(uKey>4.5){
     // A high ribbon window reflected across the chased gold. The streak
     // crosses individual seals at different positions as the lens swings.
@@ -936,7 +920,7 @@ void main() {
     // Leave the sockets dark; a rolled edge catches a much narrower lobe.
     float keyFace=smoothstep(.62,.97,-localN.x);
     float capLight=keyFace*uFlight*uThreadPower*ao;
-    if(uKey>1.5&&uKey<2.5||uKey>5.5){
+    if(uKey>1.5&&uKey<2.5){
       float reflection=exp(-sq((P.y-.45*P.z+.015)*11.));
       c+=vec3(.432,.324,.196)*capLight*(.22+.26*rim+.39*reflection+.37*wood.z);
     }else if(walnut){
@@ -1006,5 +990,5 @@ export function createFinish(shared,b,cuts) {
   });
   return {vars,shaft:finish(b.jade?1:0,b.tag==='x22'?4:b.kind),
     sleeve:finish(0,-2),bronze:finish(0),jade:finish(1,-1,4.17),ring:finish(1,-1,.357),
-    gold:finish(2),ochre:finish(3),inside:finish(4),seal:finish(5),grille:finish(6)};
+    gold:finish(2),ochre:finish(3),inside:finish(4),seal:finish(5)};
 }
