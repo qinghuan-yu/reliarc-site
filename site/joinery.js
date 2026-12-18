@@ -34,7 +34,9 @@ export function lattice() {
     const q=r.q;
     const p=apply(V(-head+long*.5),r);
     const kind=framing[subjects[i]], jade=jadeStock.has(r.tag);
-    return {...r,p,q,seat,head,kind,slot:note,socket,long,id:i,jade};
+    // Keep the fixed counter-end behind the tail, clear of the open cuts.
+    const back=note?3.765-(long-head):0;
+    return {...r,p,q,seat,head,kind,slot:note,socket,long,back,id:i,jade};
   });
 }
 
@@ -126,9 +128,9 @@ export function makeLock(uniforms) {
   const common={stud:collar(.15,0,.056,.009), plate:collar(.171,0,.012,.003),
     seal:collar(.451,0,.046,.008),jadeRing:collar(half,.197,.357,.012),
     lip:collar(.214,.168,.039,.006), inset:collar(.18,.165,.299,.004),
-    core:collar(.177,0,.024,.004), body:collar(.465,.439,2.44,.005),
+    core:collar(.177,0,.024,.004), body:collar(.465,.439,.62,.005),
     seat:collar(.502,.452,.06,.008), inner:collar(.46,.437,.46,.006),
-    base:collar(.455,0,.074,.007),stem:collar(.46,0,4.17,.015)};
+    base:collar(.455,0,.074,.007),rail:collar(.148,0,1,.006)};
   const data=lattice();
   const beams=data.map(b=>{
     const part=new T.Group();group.add(part);
@@ -159,13 +161,16 @@ export function makeLock(uniforms) {
     if(b.slot){
       hull=new T.Group();group.add(hull);
       hull.position.copy(b.seat); hull.quaternion.copy(b.q);
-      add(hull,common.body,mat.sleeve,b.socket+1.247);
+      add(hull,common.body,mat.sleeve,b.socket+.337);
       add(hull,common.seat,mat.gold,b.socket);
       add(hull,common.inner,mat.ochre,b.socket+.216);
       add(hull,common.base,mat.inside,b.socket+.505);
-      // Opposite insets break up a long horizontal bar in the closed lock.
+      // The rail runs below even the deepest shoulder. In the closed
+      // lock the bronze sleeve no longer fills the jade's negative space.
+      const tail=b.long-b.head, from=b.socket+.525;
+      add(hull,common.rail,mat.bronze,(from+tail)*.5,-.269).scale.x=tail-from;
       const stoneBack=b.tag==='x12'||b.jade&&b.tag!=='x02';
-      add(hull,common.stem,stoneBack?mat.jade:mat.bronze,b.socket+4.54);
+      add(hull,collar(.46,0,b.back,.015),stoneBack?mat.jade:mat.bronze,tail+b.back*.5);
     }
     return {...b,part,mat,model,hull,pose:{p:part.position,q:part.quaternion},pull:0};
   });

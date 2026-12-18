@@ -1,5 +1,5 @@
 import {screens,works,notes,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCUS,
-  isKey,pageFor,pinAt,subjects} from './content.js';
+  isKey,pageFor,lockPin,pinAt,subjects} from './content.js';
 import {Travel,parseLocation,gestures} from './navigation.js';
 import {makePrint} from './print.js';
 
@@ -181,7 +181,7 @@ function showFrame(n){
   $('#choose').hidden=n!==PANORAMA;
   label.hidden=true;
   markers.replaceChildren();
-  if(n===2)pin(5,1,'下滑抽榫',()=>go(FIRST_KEY));
+  if(n===2)pin(...lockPin,'下滑抽榫',()=>go(FIRST_KEY));
   if(isKey(n)){
     const id=n-FIRST_KEY;
     pin(id,pinAt[id],'查看 '+works[id].name,()=>openWork(id));
@@ -223,9 +223,10 @@ function updateUI({n,d,passing,visibility}){
   if(n!==frame)showFrame(n);
   if(visibility!==lastOpacity)verseLayer.style.opacity=lastOpacity=visibility;
 
-  const showMarkers=passing?0:readable(1-d*4);
+  // Turn the ring away with its jade face when the lock is spun by hand.
+  const showMarkers=passing?0:readable(1-d*4)*(n===2?readable(1-Math.abs(drag)*2.5):1);
   if(showMarkers!==lastMarkerOpacity)markers.style.opacity=lastMarkerOpacity=showMarkers;
-  const blockText=visibility<.83||!!tw,blockPins=!!tw||d>.048||!detail.hidden;
+  const blockText=visibility<.83||!!tw,blockPins=!!tw||d>.048||!detail.hidden||showMarkers<.5;
   if(verseLayer.inert!==blockText)verseLayer.inert=blockText;
   if(markers.inert!==blockPins)markers.inert=blockPins;
   if(detail.hidden&&!passing&&d<.25){

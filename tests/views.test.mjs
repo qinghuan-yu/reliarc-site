@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {wide,portrait,square} from '../site/views/positions.js';
 import {stillFrame} from '../site/print.js';
-import {FIRST_KEY,PANORAMA,pinAt,screens,subjects,thumbnail} from '../site/content.js';
+import {FIRST_KEY,PANORAMA,lockPin,pinAt,screens,subjects,thumbnail} from '../site/content.js';
 import {getFrames,localPoint,project} from '../site/optics.js';
 import {makeLock} from '../site/joinery.js';
 
@@ -37,7 +37,7 @@ for(const {anchors,pieces,width,height,format,fullWidth,fullHeight} of [wide,por
     for(let i=2;i<PANORAMA;i++){
       lock.pose(i,-1,0,-1,1.6,0);
       const id=i-FIRST_KEY;
-      verify(i,lock.beams[i===2?5:id],i===2?1:pinAt[id],anchors[i-2]);
+      verify(i,lock.beams[i===2?lockPin[0]:id],i===2?lockPin[1]:pinAt[id],anchors[i-2]);
     }
     lock.pose(PANORAMA,-1,0,-1,1.6,0);
     assert.equal(pieces.length,subjects.length);

@@ -4,7 +4,7 @@ import {Raycaster,Box3,PerspectiveCamera} from '../site/lib/three.module.min.js'
 import {V,apply,mainCamera,getFrames,focusCamera,project,localPoint,hallArrangement,keyGaps,mouth,mirrorEye,carriageAt,roomScale,orbitView} from '../site/optics.js';
 import {floorLevel} from '../site/architecture.js';
 import {Travel} from '../site/navigation.js';
-import {FIRST_KEY,PANORAMA,pinAt} from '../site/content.js';
+import {FIRST_KEY,PANORAMA,lockPin,pinAt} from '../site/content.js';
 import {makeLock} from '../site/joinery.js';
 
 const lock=makeLock({});
@@ -14,6 +14,24 @@ const cameraPath=aspect=>{
   return frames;
 };
 const ratios=[.393,.428,.462,.52,.56,.6,.667,.72,.75,.8,.85,.9,1,1.09,1.2,1.215,1.28,1.33,1.5,1.6,16/9,2,2.15,2.38,2.6,3.55];
+
+test('The suspended lock presents an unobstructed full-jade face throughout its sway',()=>{
+  const [id,part]=lockPin,beam=lock.beams[id];
+  assert.equal(beam.jade,true);
+  assert.equal(lock.beams.filter(b=>b.jade).length,13);
+  for(const aspect of ratios){
+    const frame=cameraPath(aspect)[2];
+    for(const seconds of [0,1.6,4.49,9,13.46]){
+      lock.pose(2,-1,0,-1,seconds,0);
+      const face=localPoint(beam.pose,part*beam.long/2);
+      const {x,y}=project(frame,face);
+      assert.ok(x>.15&&x<.89&&y>.32&&y<.81);
+      const ray=new Raycaster(frame.p,face.clone().sub(frame.p).normalize());
+      assert.equal(lock.pick(ray),id);
+      assert.ok(ray.intersectObject(beam.model)[0].point.distanceTo(face)<.001);
+    }
+  }
+});
 
 test('All ten stops belong to one continuous perspective camera path',()=>{
   for(const aspect of ratios){

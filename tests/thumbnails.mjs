@@ -5,7 +5,7 @@ import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {server} from '../server.mjs';
-import {screens,subjects,thumbnail,PANORAMA,FOCUS,FIRST_KEY,pinAt} from '../site/content.js';
+import {screens,subjects,thumbnail,PANORAMA,FOCUS,FIRST_KEY,lockPin,pinAt} from '../site/content.js';
 
 const options={headless:true,args:['--enable-webgl']};
 if(process.env.BROWSER!=='chromium')options.channel=process.env.BROWSER||'chrome';
@@ -63,7 +63,7 @@ try{
           markers:points.map(([b,part])=>xy(stage.point(b,part)))};
       },{step,id,focus,crop:format==='wide'&&{width,height},points:i===PANORAMA?
         subjects.flatMap((_,b)=>[[b,1],[b,0],[b,-1]]):
-        i===2?[[5,1]]:i>=FIRST_KEY&&i<PANORAMA?[[i-FIRST_KEY,pinAt[i-FIRST_KEY]]]:[]});
+        i===2?[lockPin]:i>=FIRST_KEY&&i<PANORAMA?[[i-FIRST_KEY,pinAt[i-FIRST_KEY]]]:[]});
       assert.deepEqual(problems,[]);
       assert.equal(snap.width,dimensions.width);assert.equal(snap.height,dimensions.height);
       assert.ok(snap.data.startsWith('data:image/webp;base64,'));

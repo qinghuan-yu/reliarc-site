@@ -2,7 +2,7 @@
 export const wide={
   format:"wide",width:1152,height:648,fullWidth:2240,fullHeight:932,
   anchors:[
-    [0.67444,0.23263],
+    [0.71232,0.59235],
     [0.3217,0.87217],
     [0.62952,0.14966],
     [0.08095,0.6007],
@@ -43,7 +43,7 @@ export const wide={
 export const portrait={
   format:"portrait",width:648,height:1350,fullWidth:864,fullHeight:1860,
   anchors:[
-    [0.38664,0.43828],
+    [0.36782,0.5958],
     [0.15024,0.78497],
     [0.82548,0.49345],
     [0.12495,0.62129],
@@ -84,7 +84,7 @@ export const portrait={
 export const square={
   format:"square",width:900,height:1000,fullWidth:1160,fullHeight:1320,
   anchors:[
-    [0.40248,0.37856],
+    [0.37911,0.63878],
     [0.29554,0.83959],
     [0.85547,0.44984],
     [0.15954,0.64678],

@@ -539,11 +539,11 @@ vec3 sleeve(vec3 c, float light, float wear){
   float lateral=abs(localN.y)>abs(localN.z)?P.z:P.y;
   vec2 p=abs(vec2(P.x,lateral));
   float aa=clamp(.56*max(fwidth(lateral),fwidth(P.x)),.0005,.087);
-  float margin=min(1.22-p.x,.496-p.y);
-  float s=min(abs(margin-.086),abs(margin-.107));
+  float margin=min(uHalf-p.x,.465-p.y);
+  float s=min(abs(margin-.061),abs(margin-.082));
   float relief=(1.-smoothstep(.001-aa,.006+aa,s))*min(1.,.007/aa);
   float bevel=(1.-smoothstep(.0,.004+aa,abs(s-.008)))*min(1.,.008/aa);
-  vec2 pin=abs(p-vec2(.985,.262));
+  vec2 pin=abs(p-vec2(.149,.255));
   float square=max(pin.x,pin.y);
   float rim=1.-smoothstep(.047-aa,.047+aa,square);
   float core=1.-smoothstep(.029-aa,.029+aa,square);
@@ -620,7 +620,7 @@ void main(){
     float vein=sat(.43+(jade.g-.617)*2.97);
     float thin=smoothstep(uHalf-.7,uHalf,abs(P.x));
     c=mix(vec3(.062,.101,.041),vec3(.325,.403,.199),vein)*(.57+.79*level);
-    c+=vec3(.27,.277,.085)*thin*(.29+.64*vein)+vec3(.099,.11,.089)*smoothstep(.201,.51,jade.b);
+    c+=vec3(.342,.329,.099)*thin*(.29+.64*vein)+vec3(.099,.11,.089)*smoothstep(.201,.51,jade.b);
     c+=.57*reflection+.84*edge;
     c*=ao;
   }else if(uKey<2.5){
@@ -817,9 +817,9 @@ void main() {
     vec3 vein=P+dir*min(.046,.22*depth);
     vec2 coreUV=vec2(centre.x*.186+.22*centre.z,centre.y*.217-.151*centre.z)+uSeed;
     vec2 outerUV=vec2(vein.x*.314-.227*vein.z,vein.y*.381+.296*vein.z)+uSeed*.677;
-    vec3 inner=texture2D(uJade,coreUV,1.84).rgb;
-    vec3 jade=texture2D(uJade,outerUV,.4).rgb;
-    float cloud=sat(.52+(inner.g-.615)*2.22+(jade.g-.619)*1.42);
+    vec3 inner=texture2D(uJade,coreUV,2.36).rgb;
+    vec3 jade=texture2D(uJade,outerUV,.75).rgb;
+    float cloud=sat(.52+(inner.g-.615)*2.39+(jade.g-.619)*1.09);
     float silk=smoothstep(.218,.491,jade.b);
     float through=exp(-thickness(toLight)*(2.78-1.26*cloud));
     float trans=through*(1.-smoothstep(-.22,.42,dot(n,key)));
@@ -832,9 +832,9 @@ void main() {
     c=dense*(.674+.457*upward+.454*sun);
     // The translucent end grain receives broad light from the atrium,
     // including the unlit side of a thin shoulder.
-    vec3 transmitted=mix(vec3(.21,.267,.133),vec3(.625,.597,.31),cloud);
+    vec3 transmitted=mix(vec3(.26,.287,.107),vec3(.70,.662,.285),cloud);
     float halo=smoothstep(2.46,4.83,radius)*(.76+.24*upward)*(1.-uFlight*.77);
-    c+=transmitted*(.31+.53*cloud)*(.218*halo+(.69*trans+.32*thin+.48*edgeGlow)*(.61+.39*slip));
+    c+=transmitted*(.35+.50*cloud)*((.292+.297*end)*halo+(.72*trans+.37*thin+.49*edgeGlow)*(.61+.39*slip));
     c+=vec3(.147,.159,.127)*silk*(.36+.26*upward+.26*trans);
     c+=vec3(.173,.186,.161)*pavingLight*(.46+.71*cloud)*slip;
     c+=gallery*(.049+.282*fresnel);
@@ -989,6 +989,6 @@ export function createFinish(shared,b,cuts) {
     vertexShader,fragmentShader
   });
   return {vars,shaft:finish(b.jade?1:0,b.tag==='x22'?4:b.kind),
-    sleeve:finish(0,-2),bronze:finish(0),jade:finish(1,-1,4.17),ring:finish(1,-1,.357),
+    sleeve:finish(0,-2,.62),bronze:finish(0),jade:finish(1,-1,b.back),ring:finish(1,-1,.357),
     gold:finish(2),ochre:finish(3),inside:finish(4),seal:finish(5)};
 }

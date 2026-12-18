@@ -5,6 +5,7 @@ export const FIRST_KEY=3, PANORAMA=FIRST_KEY+works.length, FOCUS=PANORAMA+1;
 // All axial slides have reached their release anchors by 40% of the
 // flight (release.js). After this point no drawer is coupled to the lock.
 export const UNLATCHED=PANORAMA-1+.4;
+export const lockPin=[4,1];
 export const pinAt=[1,1,1,1,1,1];
 export const isKey=n=>n>=FIRST_KEY && n<PANORAMA;
 
