@@ -23,7 +23,7 @@ export function lattice() {
 
 // Round the corners along the outline and bevel both side faces. All cuts
 // go through the width of the timber. Each face has actual depth and edges.
-function contour(points,hole=false,radius=.022) {
+export function contour(points,hole=false,radius=.022) {
   const path=hole?new T.Path():new T.Shape();
   points.forEach(([x,y],i)=>{
     const [px,py]=points[(i+points.length-1)%points.length];
@@ -35,7 +35,7 @@ function contour(points,hole=false,radius=.022) {
   path.closePath();
   return path;
 }
-function extrude(path,thickness,b=bevel,rounds=3) {
+export function extrude(path,thickness,b=bevel,rounds=3) {
   const depth=thickness-2*b;
   const geom=new T.ExtrudeGeometry(path,{
     steps:1,curveSegments:rounds,depth,bevelEnabled:true,

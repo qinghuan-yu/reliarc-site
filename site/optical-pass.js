@@ -12,7 +12,7 @@ varying vec2 coord;
 uniform sampler2D uImage,uDepth,uShadow;
 uniform vec3 uOrigin;
 uniform mat4 uLight;
-uniform float uPlane,uAperture,uFlightStart;
+uniform float uPlane,uAperture,uFlightStart,uExhibit;
 uniform vec2 uSpark,uGate;
 uniform vec2 uPixels;
 uniform vec3 uEye;
@@ -260,7 +260,7 @@ void main(){
     float shade=max(taper,sideLight*.71);
     float high=1.-smoothstep(.256+.064*uCaption.w,.478+.05*uCaption.w,s.y);
     float mask=mix(shade,high,uMobile);
-    col=mix(col,col*vec3(.316,.324,.303)+vec3(.014,.018,.013),uCaption.z*mask);
+    col=mix(col,col*vec3(.316,.324,.303)+vec3(.014,.018,.013),uCaption.z*mask*mix(1.,isolate,uExhibit));
   }
   // Silver daylight in the stone, a cooler toe in the shaded galleries.
   // Keep the colour of direct highlights and the night-time silk.
