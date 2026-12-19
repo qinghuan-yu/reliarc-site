@@ -264,7 +264,7 @@ export function gestures(el,{available,step,go,back,jumping,rotate,tap}) {
   el.addEventListener('pointerdown',e=>{
     if(!available() || e.button!==0 || !e.isPrimary){origin=null;return;}
     swallow=false;origin=null;
-    if(e.target.closest('.mast,.control,.verse a,.verse button:not(.stop-plate)'))return;
+    if(e.target.closest('.mast,.control,.verse a,.verse button'))return;
     origin={x:e.clientX,y:e.clientY,id:e.pointerId,drag:false,target:e.target};
   });
   el.addEventListener('pointermove',e=>{

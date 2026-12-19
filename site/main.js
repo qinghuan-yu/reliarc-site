@@ -3,7 +3,6 @@ import {screens,works,notes,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCU
 import {Travel,Inspection,parseLocation,gestures} from './navigation.js';
 import {makePrint} from './print.js';
 import {draft} from './copy.js';
-import {Demonstration,reading,ruleLayout} from './limit.js';
 
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
@@ -23,8 +22,6 @@ const restore=s=>s?.edition===edition&&s.shanhe?s.shanhe:parseLocation(location.
 let route=restore(history.state);
 const travel=new Travel(route.step,route.id);
 const inspection=new Inspection();
-const demo=new Demonstration();
-let study=null,layoutPage=-1,layout,overRule=false;
 const entryBeams=new Set(notes.map(note=>note.beam));
 let world,ready=false,staticMode=false,paused=reduced.matches,dirty=true;
 let frame=-1,clock=0,hover=-1,drag=0,grip=0,dragging=false,cursor=[0,0],parallax=[0,0];
@@ -165,11 +162,8 @@ function verse(i){
   const text=s.copy?'<p>'+html(s.copy).replaceAll('\n','<br>')+'</p>':'';
   const link=item?'<a class="open-project" aria-label="查看 '+html(item.name)+' 详情" '+target+'>'+draft.details+' '+icon('arrow')+'</a>':'';
   const credit=s.credit?'<a class="open-project" href="/credits.html" aria-label="素材署名">'+draft.credit+' '+icon('arrow')+'</a>':'';
-  const rule=item?.slug==='mcmer';
-  const exhibit=rule?'<button type="button" class="stop-plate" aria-pressed="true" aria-label="应用铜限位片 x + y ≤ 4" aria-describedby="stock-'+i+'"></button>'+
-    '<span class="hidden" id="stock-'+i+'">最大化 x + 10y。原来 x 为 3，y 为 2，目标值为 23。加上 x + y ≤ 4 后，x 和 y 都为 2，目标值变为 22。</span>':'';
-  const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i><span>'+html(item.type)+'</span></div><h1>'+html(item.name)+
-    '</h1><p>'+html(item.intro)+'</p><a class="repository" aria-label="在 GitHub 查看 '+html(item.name)+'" href="'+item.source+'" target="_blank" rel="noopener"><span>'+draft.source+'</span>'+icon('external')+'</a>'+exhibit+'</div>':'';
+  const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i>'+html(item.type)+'</div><h1>'+html(item.name)+
+    '</h1><p>'+html(item.intro)+'</p><a class="repository" aria-label="在 GitHub 查看 '+html(item.name)+'" href="'+item.source+'" target="_blank" rel="noopener">'+draft.source+' '+icon('external')+'</a></div>':'';
   return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1>'+title+'</h1>'+text+credit+link+'</div>'+more+'</section>';
 }
 verseLayer.innerHTML=screens.map((_,i)=>verse(i)).join('');
@@ -295,47 +289,17 @@ function updateUI({n,d,passing,visibility}){
     }
   }
 }
-function showRule(page,dt,hoverResponse,at){
-  if(workAt(page)?.slug!=='mcmer'){
-    if(study)demo.reset();
-    return null;
-  }
-  const focus=page>=FOCUS;
-  const active=!detail.hidden&&travel.dest===Math.min(FOCUS,page);
-  const canPlay=loading.hidden&&!travel.tween&&(focus||inspection.value>.66);
-  const state=at===undefined?demo.update(dt,active,canPlay,paused||staticMode):reading(at);
-  if(!state)return null;
-  if(!study){
-    const plate=$('[data-verse="'+page+'"] .stop-plate');
-    plate.setAttribute('aria-pressed',demo.limited);
-    overRule=plate.matches(':hover');
-  }
-  if(layoutPage!==page){
-    layoutPage=page;
-    layout=ruleLayout(innerWidth/innerHeight,focus,screens[page].side);
-    verseLayer.style.setProperty('--dial-x',layout.x*100+'%');
-    verseLayer.style.setProperty('--dial-y',layout.y*100+'%');
-    verseLayer.style.setProperty('--dial-width',layout.width*100+'vw');
-  }
-  state.layout=layout;
-  state.beam=focus?travel.id:shots[page-FIRST_KEY].id;
-  const last=study?.over??0;
-  state.over=last+(Number(overRule)-last)*hoverResponse;
-  return state;
-}
-function draw(hoverResponse=1,dt=0,at){
+function draw(hoverResponse=1){
   const text=caption();
   // Selecting a different work must not briefly expand
   // the previous project's description while its title is leaving.
   const tw=travel.tween;
-  study=showRule(text.n,dt,hoverResponse,at);
-  const expanded=!!study||(tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.expanded:!detail.hidden);
-  main.classList.toggle('measuring',expanded&&workAt(text.n)?.slug==='mcmer');
+  const expanded=tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.expanded:!detail.hidden;
   main.classList.toggle('expanded',expanded);
   world.draw({step:Math.min(PANORAMA,travel.step),focus:Math.max(0,travel.step-PANORAMA),id:travel.id,
     hover:travel.tween?-1:hover,seconds:clock,drag,mouseX:parallax[0],mouseY:parallax[1],
     caption:text.visibility,page:text.n,path:travel.orbit,expanded,inspect:inspection.value,
-    hoverResponse,moving:!!tw||dragging||inspection.moving,study});
+    hoverResponse,moving:!!tw||dragging||inspection.moving});
   updateUI(text);
 }
 function tick(now) {
@@ -366,7 +330,7 @@ function tick(now) {
       inspectPointer=false;
     }
   }
-  draw(paused?1:1-Math.exp(-dt*.017),dt*.001);dirty=false;
+  draw(paused?1:1-Math.exp(-dt*.017));dirty=false;
   if(!animation&&!staticMode&&(!paused||travel.tween||drag))animation=requestAnimationFrame(tick);
 }
 function bind(){
@@ -383,16 +347,6 @@ function bind(){
     if(p&&e.detail===0)returnFocus=+p.dataset.select;
   },true);
   $('#close-work').onclick=exit;
-  for(const plate of $$('.stop-plate')){
-    plate.onpointerenter=()=>{overRule=true;redraw();};
-    plate.onpointerleave=()=>{overRule=false;redraw();};
-    plate.onclick=()=>{
-      if(!study||detail.hidden)return;
-      demo.toggle();
-      plate.setAttribute('aria-pressed',demo.limited);
-      redraw();
-    };
-  }
   $('#next-work').onclick=()=>openWork((route.work+1)%works.length);
   $('#next').onclick=()=>step(1);
   $('#back').onclick=back;
@@ -447,7 +401,7 @@ function bind(){
     return true;
   }
   main.addEventListener('click',e=>activate(e,e.target));
-  window.addEventListener('resize',()=>{layoutPage=-1;world.resize();sizeMarkers();redraw();});
+  window.addEventListener('resize',()=>{world.resize();sizeMarkers();redraw();});
   window.addEventListener('popstate',e=>visit(restore(e.state)));
   document.addEventListener('visibilitychange',()=>{previous=0;redraw();});
   window.addEventListener('pageshow',redraw);
@@ -572,11 +526,11 @@ async function initialize(){
   if(params.has('inspect'))window.shanhe={
     state:()=>({page:frame,at:travel.step,aim:travel.dest,id:travel.id,loading:showing/100,
       mode:main.dataset.mode,error:stageError?.message,work:route.work,
-      paused,inspect:inspection.value,moving:!!travel.tween||inspection.moving,study,...world.position?.()}),
+      paused,inspect:inspection.value,moving:!!travel.tween||inspection.moving,...world.position?.()}),
     point:(id,part)=>world.point(id,part),hit:(x,y)=>world.hit(x,y),
-    freeze:(p,id=0,s=1.6,over=-1,x=0,y=0,study=0,at)=>{
+    freeze:(p,id=0,s=1.6,over=-1,x=0,y=0,study=0)=>{
       paused=true;parallax=[x,y];clock=s;travel.aim(p,id,true);setHover(over);
-      inspection.aim(study,true);detail.hidden=!study;$('.control').hidden=!!study;draw(1,0,at);
+      inspection.aim(study,true);detail.hidden=!study;$('.control').hidden=!!study;draw();
     }
   };
 }
@@ -584,6 +538,6 @@ function toPrint(){
   staticMode=true;canvas.hidden=true;
   main.dataset.mode='print';
   $('#print').hidden=false;
-  world=makePrint($('#print'),verseLayer);
+  world=makePrint($('#print'));
 }
 initialize();

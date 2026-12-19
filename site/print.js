@@ -16,12 +16,8 @@ export function stillFrame(ratio,page){
   return {lens,height,width,imageW:width*lens.fullWidth/lens.width,imageH:height*lens.fullHeight/lens.height};
 }
 
-const stillRule='/views/detail/mcmer.webp';
-// The hall camera looks back at the other end of the composition. These
-// three positions are the projected centres of the close-up's copper face.
-const closeupTip={wide:[.171,.699],square:[.233,.482],portrait:[.229,.544]};
-export function makePrint(view,overlay) {
-  let page=-1,frame,thread;
+export function makePrint(view) {
+  let page=-1,frame;
   function coords(x,y) {
     return {x:.5+(x-.5)*frame.width,y:.5+(y-.5)*frame.height};
   }
@@ -35,38 +31,17 @@ export function makePrint(view,overlay) {
     view.dataset.extend=imageW<.999?'x':imageH<.999?'y':'';
     view.style.backgroundColor=screens[page]?.side<2?'#e3e4dc':'#121c19';
   }
-  function tie(study){
-    if(!thread){
-      thread=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      thread.setAttribute('aria-hidden','true');
-      thread.classList.add('still-thread');
-      thread.append(document.createElementNS(thread.namespaceURI,'path'));
-      overlay.prepend(thread);
-      overlay.style.setProperty('--still-rule','url("'+stillRule+'")');
-    }
-    const {x,y,width,rightEye}=study.layout;
-    const a=page>=FOCUS?coords(...closeupTip[frame.lens.format]):point(study.beam,1);
-    const sign=rightEye?1:-1,w=width*innerWidth;
-    const x0=a.x*innerWidth,y0=a.y*innerHeight,x1=x*innerWidth+.52*w*sign,y1=y*innerHeight-.021*w*sign;
-    const offset=innerWidth/innerHeight<=1.2?.056:-.106;
-    thread.firstChild.setAttribute('d','M'+x0+' '+y0+' C'+(x0+sign*w*offset)+' '+(y0+w*.07)+
-      ' '+(x1+sign*w*.057)+' '+y1+' '+x1+' '+y1);
-  }
-  function draw({step,id,focus,study}){
+  function draw({step,id,focus}){
     const n=focus?FOCUS+subjects[id]:step;
     if(n!==page){page=n;resize();}
-    if(study)tie(study);
   }
   // CSS backgrounds don't participate in document.fonts.ready. Decode
   // only the active camera's still, using the same URL as the background.
   function firstFrame(){
     if(!frame)return;
-    const urls=[thumbnail(page,frame.lens.format)];
-    if(thread)urls.push(stillRule);
-    return Promise.allSettled(urls.map(src=>{
-      const image=new Image();image.src=src;
-      return image.decode?.();
-    }));
+    const image=new Image();
+    image.src=thumbnail(page,frame.lens.format);
+    return image.decode?.();
   }
   function hit(x,y,px=0){
     if(page!==PANORAMA)return -1;

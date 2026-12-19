@@ -6,7 +6,6 @@ import {makeRig} from './rig.js';
 import {sunSlope} from './skylight.js';
 import {makeSilk} from './filaments.js';
 import {makeWeave,windRate} from './weave.js';
-import {makeRule} from './rule.js';
 import {makeAtrium} from './atrium.js';
 import {floorLevel} from './architecture.js';
 import {vertexShader,fragmentShader,edgeShader} from './optical-pass.js';
@@ -98,7 +97,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     uFloorImage:uniform(null),uReflection:uniform(0),
     uPixels:uniform(new T.Vector2()),uGate:uniform(new T.Vector2(1,1)),uSpark:uniform(new T.Vector2(.53,.45)),
     uLight:uniform(new T.Matrix4()),uView:uniform(new T.Matrix3()),uEye:uniform(V()),uCaption:uniform(new T.Vector4()),
-    uFocal:uniform(1),uAspect:uniform(1),uPlane:uniform(1),uAperture:uniform(1),uExhibit:uniform(0)
+    uFocal:uniform(1),uAspect:uniform(1),uPlane:uniform(1),uAperture:uniform(1)
   };
   const glInfo=gl.getExtension('WEBGL_debug_renderer_info');
   const slow=!!glInfo && /swiftshader|llvmpipe|basic render/i.test(gl.getParameter(glInfo.UNMASKED_RENDERER_WEBGL));
@@ -152,7 +151,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     renderer.setRenderTarget(target);renderer.render(world,eye);
     renderer.setRenderTarget(plate);
     renderer.render(screen,flat);
-    if(eye===camera&&(silk.fine.visible||rule.silk.visible)){
+    if(eye===camera&&silk.fine.visible){
       renderer.autoClear=false;
       renderer.render(fibres,eye);
       renderer.autoClear=true;
@@ -194,9 +193,8 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   await breathe();
   const lock=makeLock(u),silk=makeSilk(u,lock,small,opening);onReady?.();
   const rig=makeRig(u,lock);
-  const rule=makeRule(u);
-  fibres.add(silk.fine,rule.silk);
-  world.add(lock.group,silk.group,rig,hall.group,rule.group);
+  fibres.add(silk.fine);
+  world.add(lock.group,silk.group,rig,hall.group);
   const mirrorLock=floorImage&&reflectionProxy(lock.beams);
   if(mirrorLock){
     reflectedEye.layers.set(1);
@@ -288,7 +286,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     u.uAperture.value=pullback*T.MathUtils.lerp(aperture,.00123,last)*(1-focus);
   }
   function draw({step:t,seconds=0,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
-    caption=0,page=Math.round(t),path,expanded=false,inspect=0,hoverResponse=1,moving=false,study},prime=false){
+    caption=0,page=Math.round(t),path,expanded=false,inspect=0,hoverResponse=1,moving=false},prime=false){
     if(!frames)return;
     if(slow&&!prime&&moving!==movingOnCPU){
       movingOnCPU=moving;
@@ -336,9 +334,6 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     // The alpha channel records coverage by timber. Its mip chain gives a
     // wide, stable penumbra on the floor below. The full-resolution depth
     // serves the narrow contact shadows and the light shafts above it.
-    // The hand instrument belongs to the close lens, not the hanging
-    // sculpture's shadow or the floor's distant reflection.
-    rule.group.visible=false;
     const stamp=t.toFixed(4)+'/'+aspect+(f>=1?'':'/'+drag.toFixed(3)+'/'+Math.round(seconds*24)+'/'+inspect.toFixed(4));
     if(t>=1.12&&(orbit||shadowStamp!==stamp)){
       shadowStamp=stamp;
@@ -360,8 +355,6 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     }
     reflectFloor(t,focus,origin);
     setEye(camera,origin);
-    rule.pose(frame,study&&lock.beams[study.beam],study,mouseX,mouseY);
-    u.uExhibit.value=Number(rule.group.visible);
     expose(camera,prime);
   }
   function hit(x,y,extra=0){
