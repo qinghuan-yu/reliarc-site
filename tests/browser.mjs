@@ -5,6 +5,7 @@ import {server} from '../server.mjs';
 import {measureBinding} from './binding.mjs';
 import {available,assignSlots} from '../site/slots.js';
 import {works,shots,notes,subjects,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
+import {open,closed} from '../site/limit.js';
 
 const options={headless:true,args:['--enable-webgl','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']};
 const software=process.argv[2]==='software';
@@ -274,83 +275,76 @@ async function checkWorks(){
   console.log('OK ',works.length,'in-scene detail views, project links, deep links and legacy URLs');
 }
 
-async function checkReading(){
-  const i=works.findIndex(w=>w.slug==='mcmer'),step=FIRST_KEY+i,work=works[i];
-  const id=shots[i].id;
-  const p=await page(1344,792);
-  const link='.verse:not([hidden]) .repository';
-  async function checkLink(p){
-    const result=await p.locator(link).evaluate(a=>{
-      const {x,y,width:w,height:h}=a.getBoundingClientRect();
-      const hit=document.elementFromPoint(x+w/2,y+h/2);
-      return {href:a.href,inside:y+h<innerHeight-40&&x>0&&x+w<innerWidth,
-        active:hit?.closest('a')===a,height:h};
-    });
-    assert.ok(result.active&&result.inside&&result.height>=44);
-    assert.equal(result.href,work.source);
-    assert.equal(await p.locator('#journey.reading').count(),1);
-  }
-  await enter(p,work.path);
-  await p.waitForFunction(()=>shanhe.state().read>.25&&shanhe.state().read<.83);
-  const mid=await state(p),root=await point(p,id,-1);
-  assert.equal(root.hit,id);
+async function checkRule(){
+  const i=works.findIndex(w=>w.slug==='mcmer');
+  if(i<0)return;
+  const work=works[i],key=FIRST_KEY+i,beam=shots[i].id;
+  const p=await page(1440,820);
+  const button='.verse:not([hidden]) .stop-plate';
+  const stopAt=(tab,time)=>tab.waitForFunction(t=>shanhe.state().study?.time===t,time);
+  await enter(p,chapterPath(key));
+  assert.equal((await state(p)).study,null);
+  await p.click('.verse:not([hidden]) .open-project');
+  await p.waitForFunction(()=>shanhe.state().study?.extend>.12);
   await p.keyboard.press('Escape');
-  await p.waitForFunction(()=>shanhe.state().read<.2);
-  await settled(p,step);
-  assert.equal((await state(p)).read,0);
+  await settled(p,key);
+  assert.equal((await state(p)).study,null);
   await p.click('.verse:not([hidden]) .open-project');
-  await settled(p,step,work.path);
-  const end=await state(p);
-  assert.equal(end.read,1);
-  assert.deepEqual(mid.pulls,end.pulls);
-  assert.notDeepEqual(end.direction,mid.direction);
-  await checkLink(p);
-  await p.keyboard.press('Shift+Tab');
-  assert.ok(await p.locator(link).evaluate(a=>a===document.activeElement));
-  await p.hover(link);
+  await settled(p,key,work.path);
+  const first=await state(p);
+  assert.equal(first.study.beam,beam);
+  assert.equal(await p.locator('.verse:not([hidden]) .work-copy p').isVisible(),false);
+  await p.waitForFunction(()=>{const a=shanhe.state().study;return a?.index===3&&a.lift===0;});
+  await p.waitForFunction(()=>{const a=shanhe.state().study;return a?.lift===1&&a.down===0;});
+  await stopAt(p,closed);
+  assert.equal((await state(p)).study.mark.value,22);
+  assert.deepEqual(first.pulls,(await state(p)).pulls);
+  await p.click(button);
+  await stopAt(p,open);
+  assert.equal((await state(p)).study.mark.value,23);
+  assert.equal(await p.locator(button).getAttribute('aria-pressed'),'false');
+  await p.locator(button).press('Space');
+  await stopAt(p,closed);
   await p.click('#next-work');
-  await p.waitForFunction(()=>shanhe.state().read<.92);
-  const leaving=await state(p);
-  assert.equal(leaving.at,step);
-  assert.deepEqual(leaving.pulls,end.pulls);
-  await p.click('#next-work');
-  await settled(p,step+2,works[i+2].path);
-  assert.equal((await state(p)).read,0);
-  assert.equal(await p.locator('#journey.reading').count(),0);
-  await p.click('#close-work');
-  await settled(p,step);
-  await enter(p,chapterPath(FOCUS+i));
-  await p.click('.verse:not([hidden]) .open-project');
-  await settled(p,FOCUS+i,work.path);
-  assert.equal((await point(p,id,-1)).hit,id);
-  await checkLink(p);
-  await p.keyboard.press('Escape');await settled(p,FOCUS+i);
-  assert.equal((await state(p)).read,0);
+  const next=(i+1)%works.length;
+  await settled(p,FIRST_KEY+next,works[next].path);
+  assert.equal((await state(p)).study,null);
+  assert.equal(await p.locator('.stop-plate:visible').count(),0);
+  assert.ok(!p.resources.some(f=>f.startsWith('/views/')&&f.endsWith('.webp')));
   await p.close();
-  for(const simple of [false,true]){
-    const touch=await page(390,844,{reducedMotion:'reduce',hasTouch:true,isMobile:true,deviceScaleFactor:2});
-    await enter(touch,chapterPath(step)+(simple?'?simple':''));
-    await touch.tap('#objects .pin');
-    await settled(touch,step,work.path);
-    assert.equal((await state(touch)).read,1);
-    for(const [width,height] of [[390,844],[844,390],[768,820],[320,568]]){
-      await touch.setViewportSize({width,height});
-      await touch.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-      await checkLink(touch);
-      await touch.locator(link).evaluate(a=>{
-        a.addEventListener('click',e=>{e.preventDefault();a.dataset.picked='yes';},{once:true});
-        delete a.dataset.picked;
-      });
-      await touch.tap(link);
-      assert.equal(await touch.locator(link).getAttribute('data-picked'),'yes');
-    }
-    const images=touch.resources.filter(u=>u.startsWith('/views/detail/')&&u.endsWith('.webp'));
-    assert.equal(new Set(images).size,simple?2:0);
-    if(simple)assert.ok(!touch.resources.some(u=>u.includes('three.')||u.startsWith('/art/')));
-    await touch.tap('#close-work');await settled(touch,step);
-    await touch.close();
-  }
-  console.log('OK  jade underside, mid-arc reversal, retargeting, hall, native link, touch and reduced/static views');
+
+  const phone=await page(390,844,{isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  await enter(phone,work.path);
+  await stopAt(phone,closed);
+  await phone.tap(button);
+  await stopAt(phone,open);
+  await phone.setViewportSize({width:844,height:390});
+  await phone.waitForFunction(()=>!shanhe.state().study?.layout.rightEye);
+  await stopAt(phone,open);
+  await phone.tap('#close-work');await settled(phone,key);
+  await phone.tap('.verse:not([hidden]) .open-project');await stopAt(phone,closed);
+  assert.equal(await phone.locator(button).getAttribute('aria-pressed'),'true');
+  await phone.tap('#close-work');await settled(phone,key);
+  await phone.tap('#ticks [data-go="'+PANORAMA+'"]');await settled(phone,PANORAMA);
+  await phone.tap('[data-select="'+beam+'"]');await settled(phone,FOCUS+i);
+  const closeup=await state(phone);
+  await phone.tap('.verse:not([hidden]) .open-project');await stopAt(phone,closed);
+  assert.deepEqual((await state(phone)).eye,closeup.eye);
+  await phone.tap(button);await stopAt(phone,open);
+  await phone.tap('#close-work');await settled(phone,FOCUS+i);
+  assert.equal((await state(phone)).study,null);
+  await phone.close();
+  const still=await page(1280,720);
+  await enter(still,work.path+'?simple');
+  assert.equal((await state(still)).mode,'print');
+  await stopAt(still,closed);
+  await still.click(button);await stopAt(still,open);
+  assert.equal(still.resources.filter(s=>s==='/views/detail/mcmer.webp').length,1);
+  assert.ok(!still.resources.some(s=>s.includes('three.')||s.startsWith('/art/')));
+  await still.click('#close-work');await settled(still,key);
+  assert.equal(await still.locator('.still-thread').isVisible(),false);
+  await still.close();
+  console.log('OK  MCMer stop, withdrawal, two entry lenses, keyboard, touch and reduced motion');
 }
 
 async function checkResolution(){
@@ -720,7 +714,7 @@ async function checkSoftware(){
 }
 
 try{
-  const suite=software?{software:checkSoftware}:{entry:checkEntry,resolution:checkResolution,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,reading:checkReading,touch:checkTouch,silk:checkSilk,fallback:checkFallback,catalogue:checkCatalogue};
+  const suite=software?{software:checkSoftware}:{entry:checkEntry,resolution:checkResolution,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,rule:checkRule,touch:checkTouch,silk:checkSilk,fallback:checkFallback,catalogue:checkCatalogue};
   for(const [name,check] of Object.entries(suite)){
     if(process.argv[2]&&name!==process.argv[2])continue;
     await check();

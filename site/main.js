@@ -1,8 +1,9 @@
 import {screens,works,notes,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCUS,
   isKey,pageFor,lockPin,shots,subjects} from './content.js';
-import {Travel,Inspection,Reading,parseLocation,gestures} from './navigation.js';
+import {Travel,Inspection,parseLocation,gestures} from './navigation.js';
 import {makePrint} from './print.js';
 import {draft} from './copy.js';
+import {Demonstration,reading,ruleLayout} from './limit.js';
 
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
@@ -22,16 +23,12 @@ const restore=s=>s?.edition===edition&&s.shanhe?s.shanhe:parseLocation(location.
 let route=restore(history.state);
 const travel=new Travel(route.step,route.id);
 const inspection=new Inspection();
-const reading=new Reading();
-function aimDetail(next,instant){
-  const end=works[next.work]?.slug==='mcmer';
-  inspection.aim(!end&&next.work!==undefined&&isKey(next.step),instant||!ready);
-  reading.aim(end,instant);
-}
+const demo=new Demonstration();
+let study=null,layoutPage=-1,layout,overRule=false;
 const entryBeams=new Set(notes.map(note=>note.beam));
 let world,ready=false,staticMode=false,paused=reduced.matches,dirty=true;
 let frame=-1,clock=0,hover=-1,drag=0,grip=0,dragging=false,cursor=[0,0],parallax=[0,0];
-let pendingPointer=null,inspectPointer=false,repository;
+let pendingPointer=null,inspectPointer=false;
 let showing=0,stageError=null,animation=0,previous=0;
 let resetWheel,cueTimer,kinetic=false,lastNotice=-1,returnFocus=-1;
 const markers=$('#objects'),label=$('#distant-label'),verseLayer=$('#verses'),detail=$('#project-nav');
@@ -50,7 +47,7 @@ function setMotion(still){
   if(!world)return;
   if(paused){
     travel.aim(route.step,route.id,true);
-    aimDetail(route,true);
+    inspection.aim(route.work!==undefined&&isKey(route.step),true);
     parallax=[0,0];drag=0;
   }
   redraw();
@@ -80,7 +77,7 @@ function visit(next){
   pendingPointer=null;setHover(-1);cue(false);
   if(next.step!==2)dragging=false;
   const isDetail=next.work!==undefined;
-  aimDetail(next,paused||staticMode);
+  inspection.aim(isDetail&&isKey(next.step),!ready||paused||staticMode);
   detail.hidden=!isDetail;
   $('.control').hidden=isDetail;
   const departure=caption(),previousMove=travel.tween;
@@ -168,17 +165,14 @@ function verse(i){
   const text=s.copy?'<p>'+html(s.copy).replaceAll('\n','<br>')+'</p>':'';
   const link=item?'<a class="open-project" aria-label="查看 '+html(item.name)+' 详情" '+target+'>'+draft.details+' '+icon('arrow')+'</a>':'';
   const credit=s.credit?'<a class="open-project" href="/credits.html" aria-label="素材署名">'+draft.credit+' '+icon('arrow')+'</a>':'';
-  const example=item?.example;
-  const change=example?'<span class="hidden">加入约束 '+html(example.constraint)+' 后，最优值从 '+
-    html(example.before)+' 变为 '+html(example.after)+'。</span>':'';
-  const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i>'+html(item.type)+'</div><h1>'+html(item.name)+
-    '</h1><p>'+html(item.intro)+'</p>'+change+'<a class="repository" aria-label="在 GitHub 查看 '+html(item.name)+'" href="'+item.source+'" target="_blank" rel="noopener">'+draft.source+' '+icon('external')+'</a></div>':'';
+  const rule=item?.slug==='mcmer';
+  const exhibit=rule?'<button type="button" class="stop-plate" aria-pressed="true" aria-label="应用铜限位片 x + y ≤ 4" aria-describedby="stock-'+i+'"></button>'+
+    '<span class="hidden" id="stock-'+i+'">最大化 x + 10y。原来 x 为 3，y 为 2，目标值为 23。加上 x + y ≤ 4 后，x 和 y 都为 2，目标值变为 22。</span>':'';
+  const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i><span>'+html(item.type)+'</span></div><h1>'+html(item.name)+
+    '</h1><p>'+html(item.intro)+'</p><a class="repository" aria-label="在 GitHub 查看 '+html(item.name)+'" href="'+item.source+'" target="_blank" rel="noopener"><span>'+draft.source+'</span>'+icon('external')+'</a>'+exhibit+'</div>':'';
   return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1>'+title+'</h1>'+text+credit+link+'</div>'+more+'</section>';
 }
 verseLayer.innerHTML=screens.map((_,i)=>verse(i)).join('');
-for(const link of $$('.repository')){
-  for(const name of ['pointerenter','pointerleave','focus','blur'])link.addEventListener(name,redraw);
-}
 $('#ticks').innerHTML=screens.slice(0,FOCUS).map((_,i)=>
   '<button data-go="'+i+'" data-caption="'+html(works[i-FIRST_KEY]?.name||screens[i].inscription||draft.hint)+'" aria-label="'+html(frameName(i))+'"></button>').join('');
 
@@ -212,7 +206,6 @@ function showFrame(n){
   main.dataset.side=screens[n].side??'';
   main.setAttribute('aria-label',frameName(n));
   $$('.verse').forEach(e=>{e.hidden=+e.dataset.verse!==n;});
-  repository=$('.verse:not([hidden]) .repository');
   if(!travel.tween)selectTick(n);
   $('#next').hidden=n>=PANORAMA;
   $('#next span').textContent=screens[n].cue||'';
@@ -258,15 +251,6 @@ function caption(){
   const visibility=passing?0:readable(1-d*(n>PANORAMA?2.7:2.33));
   return {n,d,passing,visibility};
 }
-function placeRepository({x,y,w,h}){
-  // Keep an ordinary keyboard/touch link over the projected engraving.
-  // The minimum tap target is larger than the type on narrow screens.
-  const cx=(x+w/2)*innerWidth,cy=(y+h/2)*innerHeight;
-  const width=Math.max(82,w*innerWidth),height=Math.max(44,h*innerHeight);
-  const style='width:'+width.toFixed(1)+'px;height:'+height.toFixed(1)+'px;transform:translate3d('+
-    (cx-width/2).toFixed(1)+'px,'+(cy-height/2).toFixed(1)+'px,0)';
-  if(repository.placement!==style)repository.style.cssText=repository.placement=style;
-}
 let lastOpacity=-1,lastMarkerOpacity=-1;
 function updateUI({n,d,passing,visibility}){
   const tw=travel.tween;
@@ -274,12 +258,11 @@ function updateUI({n,d,passing,visibility}){
   if(visibility!==lastOpacity)verseLayer.style.opacity=lastOpacity=visibility;
 
   // Turn the ring away with its jade face when the lock is spun by hand.
-  const showMarkers=passing?0:readable(1-d*4)*(n===2?readable(1-Math.abs(drag)*2.5):1)*readable(1-reading.value*10);
+  const showMarkers=passing?0:readable(1-d*4)*(n===2?readable(1-Math.abs(drag)*2.5):1);
   if(showMarkers!==lastMarkerOpacity)markers.style.opacity=lastMarkerOpacity=showMarkers;
-  const blockText=visibility<.83||!!tw||reading.moving,blockPins=blockText||d>.048||!detail.hidden||showMarkers<.5;
+  const blockText=visibility<.83||!!tw,blockPins=!!tw||d>.048||!detail.hidden||showMarkers<.5;
   if(verseLayer.inert!==blockText)verseLayer.inert=blockText;
   if(markers.inert!==blockPins)markers.inert=blockPins;
-  if(reading.value===1&&repository)placeRepository(world.sourceBounds());
   if(detail.hidden&&!passing&&d<.25){
     for(const el of markers.children){
       const pt=world.point(+el.dataset.beam,+el.dataset.at);
@@ -298,7 +281,7 @@ function updateUI({n,d,passing,visibility}){
     const y=clamp(p.y*innerHeight-32,58,innerHeight-76);
     label.style.transform='translate(-50%,-100%) translate3d('+x+'px,'+y+'px,0)';
   }
-  const busy=!!tw||reading.moving;
+  const busy=!!tw;
   if(busy!==kinetic){
     kinetic=busy;
     main.classList.toggle('moving',busy);
@@ -312,26 +295,47 @@ function updateUI({n,d,passing,visibility}){
     }
   }
 }
-function draw(hoverResponse=1){
+function showRule(page,dt,hoverResponse,at){
+  if(workAt(page)?.slug!=='mcmer'){
+    if(study)demo.reset();
+    return null;
+  }
+  const focus=page>=FOCUS;
+  const active=!detail.hidden&&travel.dest===Math.min(FOCUS,page);
+  const canPlay=loading.hidden&&!travel.tween&&(focus||inspection.value>.66);
+  const state=at===undefined?demo.update(dt,active,canPlay,paused||staticMode):reading(at);
+  if(!state)return null;
+  if(!study){
+    const plate=$('[data-verse="'+page+'"] .stop-plate');
+    plate.setAttribute('aria-pressed',demo.limited);
+    overRule=plate.matches(':hover');
+  }
+  if(layoutPage!==page){
+    layoutPage=page;
+    layout=ruleLayout(innerWidth/innerHeight,focus,screens[page].side);
+    verseLayer.style.setProperty('--dial-x',layout.x*100+'%');
+    verseLayer.style.setProperty('--dial-y',layout.y*100+'%');
+    verseLayer.style.setProperty('--dial-width',layout.width*100+'vw');
+  }
+  state.layout=layout;
+  state.beam=focus?travel.id:shots[page-FIRST_KEY].id;
+  const last=study?.over??0;
+  state.over=last+(Number(overRule)-last)*hoverResponse;
+  return state;
+}
+function draw(hoverResponse=1,dt=0,at){
   const text=caption();
   // Selecting a different work must not briefly expand
   // the previous project's description while its title is leaving.
   const tw=travel.tween;
-  const read=reading.value;
-  let expanded=read>0||(tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.expanded:!detail.hidden);
-  const atEnd=expanded&&workAt(text.n)?.slug==='mcmer';
-  if(atEnd&&read<.146&&(!tw||tw.departure?.n!==text.n)){
-    expanded=false;
-    text.visibility*=readable(1-read/.146);
-  }
+  study=showRule(text.n,dt,hoverResponse,at);
+  const expanded=!!study||(tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.expanded:!detail.hidden);
+  main.classList.toggle('measuring',expanded&&workAt(text.n)?.slug==='mcmer');
   main.classList.toggle('expanded',expanded);
-  main.classList.toggle('reading',atEnd&&expanded);
-  if(!atEnd&&repository?.placement){repository.style.cssText=repository.placement='';}
   world.draw({step:Math.min(PANORAMA,travel.step),focus:Math.max(0,travel.step-PANORAMA),id:travel.id,
-    hover:tw||read?-1:hover,seconds:clock,drag,mouseX:parallax[0],mouseY:parallax[1],
-    caption:text.visibility,page:text.n,path:travel.orbit,expanded,inspect:inspection.value,read,
-    source:read===1&&repository?.matches(':hover,:focus-visible'),
-    hoverResponse,moving:!!tw||dragging||inspection.moving||reading.moving});
+    hover:travel.tween?-1:hover,seconds:clock,drag,mouseX:parallax[0],mouseY:parallax[1],
+    caption:text.visibility,page:text.n,path:travel.orbit,expanded,inspect:inspection.value,
+    hoverResponse,moving:!!tw||dragging||inspection.moving,study});
   updateUI(text);
 }
 function tick(now) {
@@ -351,16 +355,8 @@ function tick(now) {
   // Hold the current parallax during a focus move, including a reversal.
   if(!paused&&travel.step<=PANORAMA&&travel.dest<=PANORAMA)
     for(let i=0;i<2;i++)parallax[i]+=(cursor[i]-parallax[i])*follow;
-  // The eye has to clear the socket before the lock can turn or retract.
-  // Deep links start the arc only once the loading screen has lifted.
-  const lensMs=travel.step===FOCUS?dt*.84:dt;
-  if(reading.phase>0&&(!reading.target||travel.tween)){
-    reading.tick(lensMs,true);
-  }else{
-    travel.tick(dt);
-    inspection.tick(dt);
-    if(!travel.tween&&loading.hidden)reading.tick(lensMs);
-  }
+  travel.tick(dt);
+  inspection.tick(dt);
   if(pendingPointer&&!travel.tween&&ready){
     // Pointer events can arrive much faster than the refresh rate. Re-test
     // against the moving scene until the camera comes to rest.
@@ -370,7 +366,7 @@ function tick(now) {
       inspectPointer=false;
     }
   }
-  draw(paused?1:1-Math.exp(-dt*.017));dirty=false;
+  draw(paused?1:1-Math.exp(-dt*.017),dt*.001);dirty=false;
   if(!animation&&!staticMode&&(!paused||travel.tween||drag))animation=requestAnimationFrame(tick);
 }
 function bind(){
@@ -387,6 +383,16 @@ function bind(){
     if(p&&e.detail===0)returnFocus=+p.dataset.select;
   },true);
   $('#close-work').onclick=exit;
+  for(const plate of $$('.stop-plate')){
+    plate.onpointerenter=()=>{overRule=true;redraw();};
+    plate.onpointerleave=()=>{overRule=false;redraw();};
+    plate.onclick=()=>{
+      if(!study||detail.hidden)return;
+      demo.toggle();
+      plate.setAttribute('aria-pressed',demo.limited);
+      redraw();
+    };
+  }
   $('#next-work').onclick=()=>openWork((route.work+1)%works.length);
   $('#next').onclick=()=>step(1);
   $('#back').onclick=back;
@@ -421,7 +427,7 @@ function bind(){
     if(!available()||!fine.matches||e.pointerType==='touch'||dragging)return;
     cursor=[e.clientX/innerWidth-.5,e.clientY/innerHeight-.5];
     pendingPointer=null;
-    if(travel.tween||reading.phase||e.target.closest('.pin'))return;
+    if(travel.tween||e.target.closest('.pin'))return;
     const over=e.target===canvas||e.target.id==='print';
     if(over&&(frame===PANORAMA||frame===2||isKey(frame))){
       pendingPointer={x:cursor[0]+.5,y:cursor[1]+.5};
@@ -431,7 +437,7 @@ function bind(){
   });
   main.addEventListener('pointerleave',()=>{cursor=[0,0];pendingPointer=null;setHover(-1);});
   function activate(e,start){
-    if(travel.tween||reading.phase||start!==canvas&&start.id!=='print')return false;
+    if(travel.tween || start!==canvas&&start.id!=='print')return false;
     const id=target(e);
     if(id<0)return false;
     if(frame===PANORAMA)choose(id);
@@ -441,7 +447,7 @@ function bind(){
     return true;
   }
   main.addEventListener('click',e=>activate(e,e.target));
-  window.addEventListener('resize',()=>{world.resize();sizeMarkers();redraw();});
+  window.addEventListener('resize',()=>{layoutPage=-1;world.resize();sizeMarkers();redraw();});
   window.addEventListener('popstate',e=>visit(restore(e.state)));
   document.addEventListener('visibilitychange',()=>{previous=0;redraw();});
   window.addEventListener('pageshow',redraw);
@@ -566,22 +572,18 @@ async function initialize(){
   if(params.has('inspect'))window.shanhe={
     state:()=>({page:frame,at:travel.step,aim:travel.dest,id:travel.id,loading:showing/100,
       mode:main.dataset.mode,error:stageError?.message,work:route.work,
-      paused,inspect:reading.value||inspection.value,read:reading.value,
-      moving:!!travel.tween||inspection.moving||reading.moving,...world.position?.()}),
+      paused,inspect:inspection.value,moving:!!travel.tween||inspection.moving,study,...world.position?.()}),
     point:(id,part)=>world.point(id,part),hit:(x,y)=>world.hit(x,y),
-    freeze:(p,id=0,s=1.6,over=-1,x=0,y=0,study=0)=>{
+    freeze:(p,id=0,s=1.6,over=-1,x=0,y=0,study=0,at)=>{
       paused=true;parallax=[x,y];clock=s;travel.aim(p,id,true);setHover(over);
-      const end=workAt(pageFor(p,id))?.slug==='mcmer';
-      reading.aim(end?study:0,true);inspection.aim(end?0:study,true);
-      detail.hidden=!study;$('.control').hidden=!!study;draw();
+      inspection.aim(study,true);detail.hidden=!study;$('.control').hidden=!!study;draw(1,0,at);
     }
   };
 }
 function toPrint(){
   staticMode=true;canvas.hidden=true;
-  aimDetail(route,true);
   main.dataset.mode='print';
   $('#print').hidden=false;
-  world=makePrint($('#print'));
+  world=makePrint($('#print'),verseLayer);
 }
 initialize();

@@ -1,16 +1,16 @@
 import * as T from './lib/three.module.min.js';
-import {V,lensAt,mirrorEye,carriageAt,roomScale,getFrames,focusCamera,project,inPortrait,tangent,smooth,fade,localPoint,orbitView,focusAt,undersideLens} from './optics.js';
+import {V,lensAt,mirrorEye,carriageAt,roomScale,getFrames,focusCamera,project,inPortrait,tangent,smooth,fade,localPoint,orbitView,focusAt} from './optics.js';
 import {makeLock} from './joinery.js';
 import {makeInscription} from './metal.js';
-import {makeEndGrain,sourceBox} from './end-grain.js';
 import {makeRig} from './rig.js';
 import {sunSlope} from './skylight.js';
 import {makeSilk} from './filaments.js';
 import {makeWeave,windRate} from './weave.js';
+import {makeRule} from './rule.js';
 import {makeAtrium} from './atrium.js';
 import {floorLevel} from './architecture.js';
 import {vertexShader,fragmentShader,edgeShader} from './optical-pass.js';
-import {PANORAMA,FIRST_KEY,screens,shots,works} from './content.js';
+import {PANORAMA,FIRST_KEY,screens,shots} from './content.js';
 import {compositions} from './slots.js';
 
 const sampler=new T.TextureLoader();
@@ -88,7 +88,6 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     minFilter:T.LinearMipmapLinearFilter,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
   const u={
     uTime:uniform(0),uStep:uniform(0),uNight:uniform(0),uBurst:uniform(0),uFocus:uniform(0),
-    uEndGrain:uniform(null),uSource:uniform(0),uRead:uniform(0),
     uWind:uniform(0),uFill:uniform(1),uInk:uniform(new T.Vector4(.048,.034,.029,0)),
     uFlightStart:uniform(PANORAMA-1),uHover:uniform(0),uGlow:uniform(0),uBranch:uniform(0),uMobile:uniform(0),
     uBronze:uniform(null),uJade:uniform(null),uInscription:uniform(null),uShadow:uniform(occluders.depthTexture),
@@ -99,7 +98,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     uFloorImage:uniform(null),uReflection:uniform(0),
     uPixels:uniform(new T.Vector2()),uGate:uniform(new T.Vector2(1,1)),uSpark:uniform(new T.Vector2(.53,.45)),
     uLight:uniform(new T.Matrix4()),uView:uniform(new T.Matrix3()),uEye:uniform(V()),uCaption:uniform(new T.Vector4()),
-    uFocal:uniform(1),uAspect:uniform(1),uPlane:uniform(1),uAperture:uniform(1)
+    uFocal:uniform(1),uAspect:uniform(1),uPlane:uniform(1),uAperture:uniform(1),uExhibit:uniform(0)
   };
   const glInfo=gl.getExtension('WEBGL_debug_renderer_info');
   const slow=!!glInfo && /swiftshader|llvmpipe|basic render/i.test(gl.getParameter(glInfo.UNMASKED_RENDERER_WEBGL));
@@ -153,7 +152,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     renderer.setRenderTarget(target);renderer.render(world,eye);
     renderer.setRenderTarget(plate);
     renderer.render(screen,flat);
-    if(eye===camera&&silk.fine.visible){
+    if(eye===camera&&(silk.fine.visible||rule.silk.visible)){
       renderer.autoClear=false;
       renderer.render(fibres,eye);
       renderer.autoClear=true;
@@ -184,10 +183,10 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   }
   const surfaces=Promise.all([
     ...['bronze','jade','bounce'].map(name=>load(name,onReady)),
-    makeInscription(screens[1].inscription),makeEndGrain(works.find(w=>w.slug==='mcmer'),small)
+    makeInscription(screens[1].inscription)
   ]);
   startWeave?.(showWeave,slow);
-  [u.uBronze.value,u.uJade.value,u.uBounce.value,u.uInscription.value,u.uEndGrain.value]=await surfaces;
+  [u.uBronze.value,u.uJade.value,u.uBounce.value,u.uInscription.value]=await surfaces;
   const detail=slow?1:Math.min(renderer.capabilities.getMaxAnisotropy()||1,small?4:8);
   u.uBronze.value.anisotropy=u.uJade.value.anisotropy=detail;
   await breathe();
@@ -195,8 +194,9 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   await breathe();
   const lock=makeLock(u),silk=makeSilk(u,lock,small,opening);onReady?.();
   const rig=makeRig(u,lock);
-  fibres.add(silk.fine);
-  world.add(lock.group,silk.group,rig,hall.group);
+  const rule=makeRule(u);
+  fibres.add(silk.fine,rule.silk);
+  world.add(lock.group,silk.group,rig,hall.group,rule.group);
   const mirrorLock=floorImage&&reflectionProxy(lock.beams);
   if(mirrorLock){
     reflectedEye.layers.set(1);
@@ -287,9 +287,8 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const aperture=T.MathUtils.lerp(.0059,.00249,opening);
     u.uAperture.value=pullback*T.MathUtils.lerp(aperture,.00123,last)*(1-focus);
   }
-  let lettered;
-  function draw({step:t,seconds=0,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,source=false,
-    caption=0,page=Math.round(t),path,expanded=false,inspect=0,read=0,hoverResponse=1,moving=false},prime=false){
+  function draw({step:t,seconds=0,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
+    caption=0,page=Math.round(t),path,expanded=false,inspect=0,hoverResponse=1,moving=false,study},prime=false){
     if(!frames)return;
     if(slow&&!prime&&moving!==movingOnCPU){
       movingOnCPU=moving;
@@ -303,12 +302,12 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     u.uInk.value.w=1-smooth(.25,.93,t);
     u.uTime.value=seconds;u.uStep.value=t;
     u.uNight.value=1-smooth(1.02,1.87,t);
-    u.uFocus.value=focus*(1-smooth(0,.51,read));u.uBranch.value=b.kind;
+    u.uFocus.value=focus;u.uBranch.value=b.kind;
     const f=t-PANORAMA+1;
     u.uBurst.value=fade(.21,.37,.48,.72,f);
     u.uGlow.value=fade(2.42,2.98,PANORAMA-1,PANORAMA-.68,t);
     const title=titles[page-2];
-    if(title)u.uCaption.value.set(title[0],title[1],caption*(1-smooth(0,.146,read)),+expanded);
+    if(title)u.uCaption.value.set(title[0],title[1],caption,+expanded);
     else u.uCaption.value.z=0;
     lock.pose(t,id,focus,hover,seconds,drag,hoverResponse,orbit,inspect);
     frame=lensAt(frames,detailFrames,t,path,inspect,orbit);
@@ -322,34 +321,24 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
       frame={...frame,p:frame.p.clone().add(shift)};
     }
     if(focus>0)frame=focusCamera(frame,b.pose,b.long,b.kind,focus);
-    const subject=focus?b:lock.keys[page-FIRST_KEY];
-    if(lettered)lettered.mat.vars.uLettered.value=0;
-    lettered=read?subject:null;
-    u.uRead.value=read;u.uSource.value=+source;
-    if(lettered){
-      lettered.mat.vars.uLettered.value=1;
-      frame=undersideLens(frame,lettered,read,mouseX,mouseY);
-    }
     const origin=orbit?.origin??carriageAt(t,aspect);
     u.uOrigin.value.copy(origin);
     hall.group.position.copy(origin).negate();
     rig.follow(t);
-    silk.pose(t,focus,id,orbit,read);
+    silk.pose(t,focus,id,orbit);
     camera.position.copy(frame.p);camera.quaternion.copy(frame.q);
     camera.fov=frame.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
     u.uFocal.value=tangent(frame.fov)/camera.zoom;
     rackFocus(t,focus,orbit);
-    if(read){
-      const root=localPoint(subject.pose,-subject.long*.5);
-      u.uPlane.value=T.MathUtils.lerp(u.uPlane.value,project(frame,root).d,focus?1:smooth(0,.54,read));
-      u.uAperture.value=T.MathUtils.lerp(u.uAperture.value,.018,smooth(0,.92,read));
-    }
     if(u.uBurst.value){
       const c=project(frame,V());u.uSpark.value.set(c.x,c.y);
     }
     // The alpha channel records coverage by timber. Its mip chain gives a
     // wide, stable penumbra on the floor below. The full-resolution depth
     // serves the narrow contact shadows and the light shafts above it.
+    // The hand instrument belongs to the close lens, not the hanging
+    // sculpture's shadow or the floor's distant reflection.
+    rule.group.visible=false;
     const stamp=t.toFixed(4)+'/'+aspect+(f>=1?'':'/'+drag.toFixed(3)+'/'+Math.round(seconds*24)+'/'+inspect.toFixed(4));
     if(t>=1.12&&(orbit||shadowStamp!==stamp)){
       shadowStamp=stamp;
@@ -369,8 +358,10 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
       world.overrideMaterial=null;
       silk.group.visible=true;hall.group.visible=true;
     }
-    reflectFloor(t,Math.max(read,focus),origin);
+    reflectFloor(t,focus,origin);
     setEye(camera,origin);
+    rule.pose(frame,study&&lock.beams[study.beam],study,mouseX,mouseY);
+    u.uExhibit.value=Number(rule.group.visible);
     expose(camera,prime);
   }
   function hit(x,y,extra=0){
@@ -431,6 +422,5 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   }
   onReady?.();await breathe();
   resize();
-  const sourceBounds=()=>lettered&&sourceBox(frame,lettered);
-  return {draw,hit,resize,point,position,slow,sourceBounds,kinds:lock.beams.map(b=>b.kind)};
+  return {draw,hit,resize,point,position,slow,kinds:lock.beams.map(b=>b.kind)};
 }

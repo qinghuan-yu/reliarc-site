@@ -12,7 +12,7 @@ varying vec2 coord;
 uniform sampler2D uImage,uDepth,uShadow;
 uniform vec3 uOrigin;
 uniform mat4 uLight;
-uniform float uPlane,uAperture,uFlightStart,uRead;
+uniform float uPlane,uAperture,uFlightStart,uExhibit;
 uniform vec2 uSpark,uGate;
 uniform vec2 uPixels;
 uniform vec3 uEye;
@@ -130,13 +130,12 @@ float blurRadius(float d,float joint){
 }
 vec3 defocus(float d,vec3 original,float strength){
   float joint=smoothstep(1.24,1.96,uStep)*(1.-smoothstep(uFlightStart,uFlightStart+.67,uStep));
-  joint=max(joint,smoothstep(.21,.89,uRead));
-  float radius=min(12.+13.*uRead,blurRadius(d,joint))*strength;
+  float radius=min(12.,blurRadius(d,joint))*strength;
   if(radius<.38)return original;
   #ifdef SOFTWARE
   return mix(original,textureLod(uImage,coord,clamp(log2(radius+.42),0.,3.)).rgb,.79);
   #else
-  float lod=clamp(log2(radius*.659),0.,3.45+uRead);
+  float lod=clamp(log2(radius*.659),0.,3.45);
   vec3 centre=textureLod(uImage,coord,lod).rgb;
   vec4 sum=vec4(centre,1.)*1.42;
   vec2 v=vec2(.827,.268);
@@ -165,13 +164,12 @@ void main(){
   float depth=sceneDepth(coord);
   vec4 picture=texture2D(uImage,coord);
   vec3 col=picture.rgb;
-  float macro=smoothstep(.39,.94,uRead);
   // The dark crib is silhouetted against an open shaft. Separate light
   // travelling through the air from the sky spilling into a lens sample.
   vec3 hit=uEye+ray*(depth/uRoom);
   float suspended=(1.-smoothstep(6.74,9.34,length(hit.xz)))*
     smoothstep(14.,30.,hit.y)*(1.-smoothstep(44.,49.,hit.y));
-  float shade=suspended*(1.-smoothstep(.24,.74,picture.g))*(1.-macro);
+  float shade=suspended*(1.-smoothstep(.24,.74,picture.g));
   float isolate=smoothstep(.04,.53,picture.a);
   // A filament over a distant wall has the wall's depth. Its coverage
   // still belongs to the foreground. Only the chosen solid at the final
@@ -183,10 +181,7 @@ void main(){
   float table=room*smoothstep(uFlightStart+.45,uFlightStart+.89,uStep)*
     (1.-smoothstep(4.8,9.62,hit.y));
   float upper=room*smoothstep(26.,32.,hit.y)*(1.-smoothstep(39.,42.,hit.y));
-  if(uAperture>.0001){
-    float softness=(1.-.54*shade)*(1.+table*(.95+1.93*uMobile)-.47*upper);
-    col=defocus(depth,col,clear*mix(softness,1.,smoothstep(.41,.96,uRead)));
-  }
+  if(uAperture>.0001)col=defocus(depth,col,clear*(1.-.54*shade)*(1.+table*(.95+1.93*uMobile)-.47*upper));
   col*=mix(ao,1.,.63*smoothstep(1.2,5.,uAperture*uPixels.y*abs(1.-uPlane/max(.2,depth))));
   if(uStep<1.49){
     float coc=smoothstep(.64,1.,picture.a)*(1.-smoothstep(1.06,1.49,uStep));
@@ -207,10 +202,7 @@ void main(){
       col=mix(col,behind,coc*(.81+.19*mask));
     }
   }
-  // In a close shot integrate the air up to the out-of-focus gallery.
-  // A sharp, full-depth second image of each ceiling slat would otherwise
-  // be written into the already softened light shafts.
-  vec2 vapor=air(ray,mix(depth,min(depth,5.1*uPlane),macro));
+  vec2 vapor=air(ray,depth);
   vec3 sky=mix(vec3(.667,.679,.658),vec3(1.,.995,.979),vapor.y);
   float rimLight=1.-smoothstep(-1.26,4.58,hit.x+hit.z*.19);
   col=mix(col,sky,vapor.x*mix(1.,isolate,uFocus)*(1.-(.802-.237*rimLight)*shade));
@@ -251,14 +243,6 @@ void main(){
     float paper=mix(.793,.863,side)+.073*(1.-smoothstep(.16,.43,abs(s.y-.47)));
     col=mix(col,veil,paper*mask*uFocus*isolate);
   }
-  // As the lens tilts into the skylight, stop down behind the jade.
-  // Retain the transmitted glow through the bevel and the in-focus cut.
-  if(uRead>0.){
-    float farField=smoothstep(1.09,2.38,depth/uPlane)*clear;
-    vec3 exposure=vec3(.637,.605,.59)*macro;
-    col*=1.-exposure*farField;
-    col*=1.-.15*macro*smoothstep(1.,1.24,depth/uPlane)*(1.-farField)*clear;
-  }
   float light=max(col.r,max(col.g,col.b)), over=max(0.,light-.908);
   col*=1.-(over-over/(1.+over*10.7))/max(.01,light);
   float corner=length((s-.5)*vec2(1.08,.88));
@@ -276,7 +260,7 @@ void main(){
     float shade=max(taper,sideLight*.71);
     float high=1.-smoothstep(.256+.064*uCaption.w,.478+.05*uCaption.w,s.y);
     float mask=mix(shade,high,uMobile);
-    col=mix(col,col*vec3(.316,.324,.303)+vec3(.014,.018,.013),uCaption.z*mask);
+    col=mix(col,col*vec3(.316,.324,.303)+vec3(.014,.018,.013),uCaption.z*mask*mix(1.,isolate,uExhibit));
   }
   // Silver daylight in the stone, a cooler toe in the shaded galleries.
   // Keep the colour of direct highlights and the night-time silk.
@@ -289,10 +273,7 @@ void main(){
   vec3 paper=vec3(.004,.008,.016)*smoothstep(.22,.927,density);
   col=neutral+daylight*(split+paper+curve);
   col+=(hash(gl_FragCoord.xy)-.5)*(.011+.002*uNight);
-  // The etched type has its own filtered coverage. Reserve the full
-  // directional edge filter for silhouettes outside this focal plane.
-  float cut=smoothstep(.5,.95,uRead)*(1.-smoothstep(.145,.25,abs(depth/uPlane-1.)));
-  gl_FragColor=vec4(col,1.-.82*cut);
+  gl_FragColor=vec4(col,1.);
 }`;
 
 // Reconstruct the slope of thin bright and dark edges after the optical
@@ -304,8 +285,7 @@ uniform vec2 uPixels;
 float luma(vec3 c){return dot(c,vec3(.253,.657,.09));}
 vec3 sampleAt(vec2 px){return texture2D(uPlate,coord+px/uPixels).rgb;}
 void main(){
-  vec4 plate=texture2D(uPlate,coord);
-  vec3 c=plate.rgb;
+  vec3 c=texture2D(uPlate,coord).rgb;
   float m=luma(c);
   vec3 l=sampleAt(vec2(-1.,0.)),r=sampleAt(vec2(1.,0.));
   vec3 t=sampleAt(vec2(0.,1.)),b=sampleAt(vec2(0.,-1.));
@@ -335,5 +315,5 @@ void main(){
   softened=mix(softened,average,.122*line*tip);
   float textureWeight=(1.-smoothstep(.13,.39,span))*(.24+.12*ridge);
   softened+=clamp(c-average,-.065,.065)*textureWeight;
-  gl_FragColor=vec4(mix(c,softened,edge*plate.a),1.);
+  gl_FragColor=vec4(mix(c,softened,edge),1.);
 }`;

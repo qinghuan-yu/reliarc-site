@@ -134,43 +134,6 @@ export function lensAt(frames,detail,t,path,amount,orbit){
   return cameraAt(pivot,q,lerp(a.d,b.d,amount),lerp(a.x,b.x,amount),lerp(a.y,b.y,amount),start.aspect,fov);
 }
 
-// The undecorated end of the rising jade is local +X. Look back up the
-// shaft, with local +Z to the reader's right and +Y down the page. Keep the
-// point at the root on a continuous sightline, including on the way back.
-const underside=Q().setFromAxisAngle(V(1,0,1).normalize(),Math.PI);
-export function undersideLens(start,beam,amount,x=0,y=0){
-  if(!amount)return start;
-  const {pose,long}=beam,{aspect}=start;
-  const root=localPoint(pose,-long*.5);
-  const a=project(start,root);
-  const narrow=1-smooth(.72,1.27,aspect);
-  const end=pose.q.clone().multiply(underside).multiply(turn(.435-.123*narrow+x*.055,.264-y*.05,-.109+.039*narrow));
-  const q=start.q.clone();
-  if(beam.pull)q.slerp(end,amount);
-  else {
-    // The released keys are viewed almost end-on. Choose the same side
-    // of the half-turn even when a small pointer shift takes it past pi.
-    const delta=start.q.clone().invert().multiply(end);
-    const sign=delta.y>delta.x?1:-1;
-    const axis=V(delta.x,delta.y,delta.z).normalize();
-    q.multiply(Q().setFromAxisAngle(axis,sign*2*Math.acos(sign*delta.w)*amount));
-    // Skirt the two adjacent pieces that hang beside the outer galleries.
-    const arc=Math.sin(Math.PI*amount);
-    if(beam.tag==='y02'&&!inPortrait(aspect))q.multiply(turn(.45*arc,-.43*arc,0));
-    if(beam.tag==='y21'&&inPortrait(aspect)){
-      const swing=arc*smooth(.55,.9,aspect);
-      q.multiply(turn(.49*swing,-.11*swing,0));
-    }
-  }
-  const depth=1.96,fill=Math.min(.779,.86*aspect);
-  const halfField=.469/(depth*fill);
-  const fov=2*MathUtils.radToDeg(Math.atan(lerp(tangent(start.fov),halfField,amount)));
-  const approach=amount+.81*amount*(1-amount);
-  const d=a.d*(depth/a.d)**approach;
-  const landing=.5-Math.min(.079,.119/aspect)+.041*narrow;
-  return cameraAt(root,q,d,lerp(a.x,landing,amount),lerp(a.y,.535,amount),aspect,fov);
-}
-
 const clearances=[0,0,1,...shots.map(s=>s.arc)];
 // The upper ledge intrudes into the well. Ease inward during the lift,
 // leaving more room on the underside routes that swing up past it.

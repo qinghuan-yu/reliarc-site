@@ -1,6 +1,5 @@
 import { ShaderMaterial,BufferGeometry,Float32BufferAttribute,MathUtils,Vector3,CanvasTexture } from './lib/three.module.min.js';
 import {skylight,probeLevels} from './skylight.js';
-import {endGrain} from './end-grain.js';
 
 // Cut the maker's name once, using the same type as the masthead. The
 // three channels store the gold face, the dark shoulder and the lower lip.
@@ -212,7 +211,6 @@ uniform vec2 uPixels;
 
 float sq(float v){return v*v;}
 float sat(float v){return clamp(v,0.,1.);}
-${endGrain}
 vec3 inscription(vec3 c,float shine){
   if(uStyle<3.5)return c;
   vec2 uv=(P.xy-vec2(2.82,.307))/vec2(.96,.12)+.5;
@@ -646,7 +644,7 @@ void main(){
   float close=1.-smoothstep(1.02,1.51,uStep);
   float sharp=step(3.5,uStyle)*close;
   c=mix(c,vec3(.029,.019,.014)+vec3(.041,.027,.015)*rim,close-sharp);
-  c=letterCut(inscription(c,gloss));
+  c=inscription(c,gloss);
   c=mix(c,uInk.rgb,sharp>.5?1.-smoothstep(.43-.04*P.x,.94-.04*P.x,uStep):uInk.w);
   gl_FragColor=vec4(c,1.-step(.00001,uChosen)-sharp);
 }
@@ -974,7 +972,7 @@ void main() {
     c=mix(c,indirect,close-inFocus);
   }
   // Alpha tags the sharp object for the optical pass. All solids write depth.
-  c=letterCut(inscription(c,broad));
+  c=inscription(c,broad);
   c=mix(c,uInk.rgb,inFocus>.5?1.-smoothstep(.43-.04*P.x,.94-.04*P.x,uStep):uInk.w);
   gl_FragColor=vec4(max(c,vec3(.001)),1.-step(.00001,uChosen)-inFocus);
 }
@@ -983,7 +981,7 @@ void main() {
 export function createFinish(shared,b,cuts) {
   const vars={
     uCuts:{value:Array.from({length:3},(_,i)=>new Vector3(...(cuts[i]||[0,0,0])))},
-    uFlight:{value:0},uHover:{value:0},uChosen:{value:0},uLettered:{value:0},
+    uFlight:{value:0},uHover:{value:0},uChosen:{value:0},
     uSeed:{value:(b.id+1)*.391}
   };
   const finish=(key,style=-1,length=b.long)=>new ShaderMaterial({

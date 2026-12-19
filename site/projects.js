@@ -4,8 +4,7 @@ import {draft} from './copy.js';
 // Explicit addresses keep the same piece across insertions and reorders.
 export const projects = defineProjects([
   {name:'Pianalysis', slug:'pianalysis', repo:'Pianalysis', slot:'y12', noteSlug:'piano-room'},
-  {name:'MCMer', slug:'mcmer', repo:'MCMer', slot:'y21', noteSlug:'models',
-    example:{constraint:'x + y ≤ 4',before:'23',after:'22'}},
+  {name:'MCMer', slug:'mcmer', repo:'MCMer', slot:'y21', noteSlug:'models'},
   {name:'Dialograph', slug:'dialograph', repo:'Dialograph', slot:'x12', noteSlug:'notes'},
   {name:'Decision Arena', slug:'decision-arena', repo:'deconstruct', slot:'z10'},
   {name:'Melody Annotator', slug:'melody-annotator', repo:'vue-piano', slot:'x02'},
