@@ -285,7 +285,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const aperture=T.MathUtils.lerp(.0059,.00249,opening);
     u.uAperture.value=pullback*T.MathUtils.lerp(aperture,.00123,last)*(1-focus);
   }
-  function draw({step:t,seconds=0,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
+  function draw({step:t,seconds=0,windTime=seconds,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
     caption=0,page=Math.round(t),projection=projectionAt(t,page),path,expanded=false,inspect=0,hoverResponse=1,moving=false},prime=false){
     if(!frames)return;
     if(slow&&!prime&&moving!==movingOnCPU){
@@ -325,7 +325,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     u.uOrigin.value.copy(origin);
     hall.group.position.copy(origin).negate();
     rig.follow(t);
-    silk.pose(t,focus,id,orbit);
+    silk.pose(t,focus,id,orbit,windTime);
     camera.position.copy(frame.p);camera.quaternion.copy(frame.q);
     camera.fov=frame.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
     u.uFocal.value=tangent(frame.fov)/camera.zoom;

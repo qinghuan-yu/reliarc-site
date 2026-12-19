@@ -59,8 +59,30 @@ void main(){
   // Leave the tips free in the air. Only the sill gathers them to a point.
   float spread=mix(smoothstep(0.,.21,t)*(1.-smoothstep(.72,.997,t)),1.,frame.w);
   vec2 off=position.xy*spread+ripple;
+  vec2 slope=tangent3.xy;
+  if(frame.w>0.){
+    // Five wisps overtake and cross one another. They separate on the
+    // rising side of a billow and comb back together on its way down.
+    float wisp=floor(seed*5.)-2.;
+    float eddy=13.8*t-uTime*(.46+.038*wisp)+1.36*wisp;
+    float lift=sin(8.2*t+uTime*.239+seed*1.6);
+    float curl=sin(eddy+.81*lift);
+    float roll=frame.w*(.93*lift+.67*curl);
+    float co=cos(roll),si=sin(roll);
+    mat2 twist=mat2(co,si,-si,co);
+    slope=twist*slope;
+    off=twist*off+frame.w*(.97+.54*lift)*vec2(.49*curl+.25*lift,
+      .56*cos(.87*eddy-.4*lift)+.19*sin(25.*t+seed*47.-uTime*.61));
+    // Softly limit the distance to the centreline near a keyway.
+    float r2=dot(off,off)*path.w*path.w/(guide.w*guide.w);
+    off*=mix(1.,inversesqrt(sqrt(1.+r2*r2)),frame.w);
+  }
   centre=path.xyz+path.w*(crosswise*off.x+up*off.y);
-  along=guide.xyz+path.w*spread*(crosswise*tangent3.x+up*tangent3.y);
+  // Leave the turning lock's outer corners inside a clear sphere.
+  float reach=max(.01,length(centre));
+  float inward=max(0.,6.36-reach);
+  centre*=1.+frame.w*inward*inward/((.31+inward)*reach);
+  along=guide.xyz+path.w*spread*(crosswise*slope.x+up*slope.y);
   #endif
   #ifdef TETHERED
   if(anchor>=0.){
@@ -93,7 +115,7 @@ void main(){
   wire=vec4(t,side,kind,seed);
   grain=strength;
   #ifdef STREAM
-  grain*=guide.w*smoothstep(.6,3.,-eye.z);
+  grain*=mix(1.,.857,frame.w)*smoothstep(.6,3.,-eye.z);
   #ifdef SILK_FOCUS
   float coc=abs(1.-uPlane/max(.2,-eye.z));
   vec2 uv=.5+.5*vec2(1.,-1.)*c.xy*uGate/max(.2,c.w);
@@ -142,6 +164,7 @@ void main(){
     float trail=exp(-abs(x)*.94/radius-abs(d)*1.67);
     float glow=exp(-(x*x*.43+d*d)*6.8/(radius*radius));
     float light=(.26+.84*beat*beat)*(.69+.48*metal)*(core+.57*trail+.31*glow);
+    light*=1.+optics.z*(.87+1.46*beat);
     light*=smoothstep(.09,.21,t)*(1.-smoothstep(.91,1.,t))*grain;
     vec3 sun=mix(vec3(.98,.987,1.),vec3(1.,.912,.684),metal*(1.-core));
     gl_FragColor=vec4(sun,clamp(light,0.,1.));
@@ -175,6 +198,9 @@ void main(){
     +vec3(.368,.342,.311)*(.41*a+.61*gleam+.47*current),satin*.7);
   float softness=exp(-3.27*pow(d/width,2.));
   alpha=mix(alpha,softness,satin)*(.61+.84*current+shine+.43*satin);
+  float glint=pow(.5+.5*sin(17.*t-.78*uTime+seed*2.1),5.);
+  rgb+=optics.z*(.11+.34*glint)*mix(vec3(.82,1.,.927),vec3(1.,.818,.513),k);
+  alpha*=1.+optics.z*(.08+.64*glint);
   alpha*=mix(.39+.61*smoothstep(.07,.53,t),1.,optics.z);
   rgb*=mix(vec3(.676,.703,.706),vec3(.99,.963,.899),smoothstep(.18,.81,t));
   float ends=smoothstep(.015+.05*seed,.15+.04*seed,t)*
@@ -305,11 +331,11 @@ function pulse(shared,frame,beams) {
   return strands;
 }
 
-function braids(shared,small,lock) {
+function braids(shared,small) {
   const {trace,rnd,finish}=skein(shared,.39,.63,163,null,true);
   const mirrorIndex=[],fineIndex=[];
   const count=small?65:112,segments=small?144:232;
-  const courses=makeCourses(lock,segments);
+  const courses=makeCourses(segments);
   for(let bank=0;bank<2;bank++){
     const bodies=small?7:12,highlights=[];
     for(let i=-bodies;i<count;i++){
@@ -391,7 +417,7 @@ function tail(shared,b,base) {
 
 export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,small)){
   const group=new Group();
-  const lifted=bridge(shared),{stream:silk,reflection,courses,fine}=braids(shared,small,lock);
+  const lifted=bridge(shared),{stream:silk,reflection,courses,fine}=braids(shared,small);
   group.add(opening,lifted,silk);
   const cords=lock.keys.map(b=>{
     const thread=connecting(shared,b);group.add(thread);return thread;
@@ -407,12 +433,12 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
     halo=pulse(shared,frames.flight,lock.beams);
     group.add(halo,...tails.map(t=>t.thread));
   }
-  function pose(t,focus,id,orbit) {
+  function pose(t,focus,id,orbit,windTime=shared.uTime?.value) {
     const first=lock.beams[0],flight=t-(PANORAMA-1);
     opening.follow(t,lock.macro);
     silk.level((small?.71:.618)*smooth(1.28,1.81,t));
     fine.visible=silk.visible&&flight<1;
-    if(silk.visible)courses.pose(flight,shared.uOrigin.value,shared.uRoom.value);
+    if(silk.visible)courses.pose(flight,shared.uOrigin.value,shared.uRoom.value,windTime);
     lifted.position.copy(first.pose.p);
     lifted.quaternion.copy(first.pose.q);
     lifted.level(Math.max(first.slot?(orbit?.bridge??bridgeAt(t)):0,smooth(.38,.96,flight)));

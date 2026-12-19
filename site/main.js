@@ -25,6 +25,8 @@ const inspection=new Inspection();
 const entryBeams=new Set(notes.map(note=>note.beam));
 let world,ready=false,staticMode=false,paused=reduced.matches,dirty=true;
 let frame=-1,clock=0,hover=-1,drag=0,grip=0,dragging=false,cursor=[0,0],parallax=[0,0];
+// Join a different part of the current once per visit, never per shot.
+let windStart=reduced.matches?0:Math.random()*86400;
 let pendingPointer=null,inspectPointer=false;
 let showing=0,stageError=null,animation=0,previous=0;
 let resetWheel,cueTimer,kinetic=false,lastNotice=-1,returnFocus=-1;
@@ -304,7 +306,7 @@ function draw(hoverResponse=1){
   const expanded=tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.expanded:!detail.hidden;
   main.classList.toggle('expanded',expanded);
   world.draw({step:Math.min(PANORAMA,travel.step),focus:Math.max(0,travel.step-PANORAMA),id:travel.id,
-    hover:travel.tween?-1:hover,seconds:clock,drag,mouseX:parallax[0],mouseY:parallax[1],
+    hover:travel.tween?-1:hover,seconds:clock,windTime:clock+windStart,drag,mouseX:parallax[0],mouseY:parallax[1],
     caption:text.visibility,page:text.n,projection,path:travel.orbit,expanded,inspect:inspection.value,
     hoverResponse,moving:!!tw||dragging||inspection.moving});
   updateUI(text,projection);
@@ -536,7 +538,7 @@ async function initialize(){
       paused,inspect:inspection.value,moving:!!travel.tween||inspection.moving,...world.position?.()}),
     point:(id,part)=>world.point(id,part),hit:(x,y)=>world.hit(x,y),
     freeze:(p,id=0,s=1.6,over=-1,x=0,y=0,study=0)=>{
-      paused=true;parallax=[x,y];clock=s;travel.aim(p,id,true);setHover(over);
+      paused=true;parallax=[x,y];clock=s;windStart=0;travel.aim(p,id,true);setHover(over);
       inspection.aim(study,true);detail.hidden=!study;$('.control').hidden=!!study;draw();
     }
   };

@@ -53,6 +53,29 @@ test('The reflected stream reuses the moving ribbons and never joins neighbourin
   }
 });
 
+test('A drag moves the timber but only wind reshapes the live ribbons and their reflection',()=>{
+  const shared={uTime:{value:1.6},uOrigin:{value:V()},uRoom:{value:roomScale(16/9)},uThreadPower:{value:0}};
+  const lock=makeLock(shared),silk=makeSilk(shared,lock,false);
+  const frames=getFrames(16/9,lock.groove);
+  lock.layout(frames);silk.layout(frames);
+  const stream=silk.group.children.find(mesh=>mesh.material===silk.reflection.material);
+  const {data}=stream.material.uniforms.uGuide.value.image;
+  function pose(angle,seconds){
+    lock.pose(2,-1,0,-1,shared.uTime.value,angle);
+    silk.pose(2,0,-1,null,seconds);
+    silk.group.updateMatrixWorld(true);
+    return [stream,silk.fine,silk.reflection].map(mesh=>mesh.matrixWorld.toArray());
+  }
+  const matrices=pose(0,35),timber=lock.macro.pose.q.clone(),still=data.slice();
+  assert.deepEqual(pose(1.42,35),matrices);
+  assert.ok(timber.angleTo(lock.macro.pose.q)>1);
+  assert.deepEqual(data,still);
+  pose(1.42,41);
+  assert.notDeepEqual(data,still);
+  pose(-.96,35);
+  assert.deepEqual(data,still);
+});
+
 test('Both arms grow independently to the same seam, with no triangles bridging their loose ends',()=>{
   for(const small of [false,true]){
     const cloth=makeWeave({},null,small);
