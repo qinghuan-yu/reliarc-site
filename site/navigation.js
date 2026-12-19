@@ -223,6 +223,26 @@ export class Inspection {
   }
 }
 
+// A longer, reversible arc than the short inspection dolly. Brake before
+// reversing in mid-air without changing the position on the sightline.
+export class Reading {
+  constructor(){this.phase=0;this.speed=0;this.target=0;}
+  get value(){return ease(this.phase);}
+  get moving(){return this.phase!==this.target;}
+  aim(active,instant=false){
+    this.target=+active;
+    if(instant){this.phase=this.target;this.speed=0;}
+  }
+  tick(ms,withdraw=false){
+    const target=withdraw?0:this.target;
+    if(this.phase===target)return;
+    const speed=target?1/2860:-1/2220;
+    this.speed+=(speed-this.speed)*(1-Math.exp(-ms/64));
+    this.phase=Math.max(0,Math.min(1,this.phase+ms*this.speed));
+    if(this.phase===target)this.speed=0;
+  }
+}
+
 export function gestures(el,{available,step,go,back,jumping,rotate,tap}) {
   let total=0,lastWheel=-1e3,consumed=false,origin=null,swallow=false,selectedAt=-1e3;
   // Inertial wheel streams can outlive an orbit. Consume the entire stream,
@@ -264,7 +284,7 @@ export function gestures(el,{available,step,go,back,jumping,rotate,tap}) {
   el.addEventListener('pointerdown',e=>{
     if(!available() || e.button!==0 || !e.isPrimary){origin=null;return;}
     swallow=false;origin=null;
-    if(e.target.closest('.mast,.control,.verse a,.verse button:not(.stop-plate)'))return;
+    if(e.target.closest('.mast,.control,.verse a,.verse button'))return;
     origin={x:e.clientX,y:e.clientY,id:e.pointerId,drag:false,target:e.target};
   });
   el.addEventListener('pointermove',e=>{

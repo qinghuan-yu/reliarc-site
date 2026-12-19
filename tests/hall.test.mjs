@@ -7,9 +7,9 @@ import {hallFaces,atlasSize} from '../site/architecture.js';
 import {exportHall} from '../tools/export-hall.mjs';
 import {makeLock} from '../site/joinery.js';
 import {makeRig} from '../site/rig.js';
-import {FIRST_KEY,PANORAMA} from '../site/content.js';
+import {FIRST_KEY,PANORAMA,works,subjects} from '../site/content.js';
 import {Travel} from '../site/navigation.js';
-import {V,localPoint,mainCamera,focusCamera,getFrames,carriageAt,roomScale,smooth,orbitView,project} from '../site/optics.js';
+import {V,localPoint,mainCamera,focusCamera,getFrames,carriageAt,roomScale,smooth,orbitView,project,undersideLens} from '../site/optics.js';
 
 const mesh=hallFaces();
 const lock=makeLock({});
@@ -100,6 +100,40 @@ test('The orbit clears the galleries, rigging and plinth through release and app
         for(let j=0;j<=20;j++){
           const view=focusCamera(frame,b.pose,b.long,b.kind,j/20);
           assert.ok(!collides(view.p.clone().add(origin).divideScalar(scale)));
+        }
+      }
+    }
+  }
+});
+
+test('Both approaches to the inscription clear the hall and rig at the limits of parallax',()=>{
+  const collides=collisionTest(),matrix=new Matrix4(),line=new Line3(),nearest=V();
+  const index=works.findIndex(w=>w.slug==='mcmer');
+  for(const aspect of ratios){
+    const frames=getFrames(aspect,lock.groove),scale=roomScale(aspect);
+    shared.uRoom.value=scale;
+    lock.layout(frames);
+    for(const key of [null,...lock.beams.filter(b=>subjects[b.id]===index)]){
+      const t=key?PANORAMA:FIRST_KEY+index,b=key??lock.keys[index],origin=carriageAt(t,aspect);
+      shared.uOrigin.value.copy(origin);
+      lock.pose(t,b.id,+!!key,-1,1.6,0);
+      rig.follow(t);
+      const base=frames[t];
+      for(const x of [-.5,.5])for(const y of [-.5,.5]){
+        const shift=V(-x*(.24+(key?Math.min(1.32,.88*aspect):0)),y*(key?.77:.14),0).applyQuaternion(base.q);
+        let start={...base,p:base.p.clone().add(shift)};
+        if(key)start=focusCamera(start,b.pose,b.long,b.kind,1);
+        for(let i=0;i<=50;i++){
+          const eye=undersideLens(start,b,i/50,x,y).p;
+          const label=[aspect,b.tag,t,x,y,i].join('/');
+          assert.ok(!collides(eye.clone().add(origin).divideScalar(scale)),label);
+          for(let j=0;j<4;j++){
+            rig.getMatrixAt(j*6,matrix);
+            line.start.set(0,-.5,0).applyMatrix4(matrix);
+            line.end.set(0,.5,0).applyMatrix4(matrix);
+            line.closestPointToPoint(eye,true,nearest);
+            assert.ok(nearest.distanceTo(eye)>.15,label);
+          }
         }
       }
     }

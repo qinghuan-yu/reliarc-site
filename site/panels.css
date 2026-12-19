@@ -102,44 +102,16 @@
 }
 body.paused *{animation-play-state:paused!important}
 
-/* The bronze stop uses the empty caption space. Keep the name and source
-   together below the dial, clear of the rising head and both controls. */
-.stop-plate{display:none}
-#journey.measuring[data-page] #verses .verse{
-  top:var(--dial-y)!important;left:var(--dial-x)!important;
-  width:var(--dial-width);max-width:none;height:0;
-  transform:translateX(-50%);user-select:none
-}
-#journey.measuring .verse .work-copy{
-  position:absolute;inset:calc(.196 * var(--dial-width)) auto auto 4%;
-  display:flex;align-items:center;width:auto;max-width:none;gap:calc(.03 * var(--dial-width))
-}
-#journey.measuring .work-copy :is(p,.kicker span,.repository span){display:none}
-#journey.measuring .work-copy .kicker{font-size:clamp(13px,.031 * var(--dial-width),32px)}
-#journey.measuring .work-copy .kicker i{width:calc(.088 * var(--dial-width))}
-#journey.measuring[data-page] .verse .work-copy h1{
-  font:400 clamp(29px,.089 * var(--dial-width),106px)/1 var(--roman);margin:0;
-  letter-spacing:-.026em
-}
-#journey.measuring .work-copy .repository{width:44px;min-height:44px;justify-content:center;margin-left:-.53em}
-#journey.measuring .work-copy .repository svg{width:.88em;height:.88em}
-#journey.measuring .stop-plate{
-  position:absolute;display:block;pointer-events:auto;left:calc(-.04 * var(--dial-width));
-  bottom:calc(100% + .025 * var(--dial-width));width:var(--dial-width);
-  height:calc(.342 * var(--dial-width));touch-action:pinch-zoom
-}
-#journey.measuring .stop-plate::before{
-  content:"";position:absolute;bottom:100%;right:0;width:41%;height:100%
-}
-#journey.measuring .stop-plate:focus-visible{outline:1px solid var(--accent);outline-offset:0}
-.still-thread{display:none}
-#journey.measuring .still-thread{
-  display:block;position:absolute;inset:0;width:100%;height:100%;
-  stroke:#f8d590;stroke-width:1.2;filter:drop-shadow(0 0 3px #f0ae55)
-}
-#journey[data-mode="print"].measuring .stop-plate::after{
-  content:"";position:absolute;left:-4%;width:108%;height:calc(.70 * var(--dial-width));
-  bottom:calc(-.029 * var(--dial-width));pointer-events:none;
-  background:var(--still-rule) top / 100% 200% no-repeat
-}
-#journey[data-mode="print"].measuring .stop-plate[aria-pressed="false"]::after{background-position:bottom}
+/* The jade carries the visible type. Keep the same heading, description
+   and native link in reading order without a second screen-space label. */
+#journey.reading .verse{transform:none}
+#journey.reading #project-nav{text-shadow:0 1px 4px #020704,0 0 10px #0a140e}
+#journey.reading[data-mode="print"][data-view="key"] #verses{background:none}
+#journey.reading .work-copy>:not(.repository){
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+#journey.reading .work-copy .repository{
+  position:fixed;left:0;top:0;overflow:hidden;white-space:nowrap;
+  text-shadow:none;color:transparent;outline-color:var(--gold)}
+#journey.reading .repository:focus-visible{outline-offset:0}
+#journey.reading[data-mode="print"] .repository:hover{outline:1px solid var(--gold)}
+#journey.reading #verses[inert] .repository{visibility:hidden}

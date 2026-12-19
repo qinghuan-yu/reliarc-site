@@ -22,6 +22,9 @@ attribute float anchor;
 uniform vec3 uPull[27];
 #endif
 uniform float uTime,uMotion,uWidth;
+#ifdef FASTENED
+uniform float uCorner;
+#endif
 uniform vec2 uPixels;
 varying vec4 wire;
 varying float grain;
@@ -39,6 +42,23 @@ uniform float uMobile;
 void main(){
   float t=thread.x, kind=thread.z, seed=thread.w;
   vec3 centre=position, along=tangent3;
+  #ifdef FASTENED
+  // Lead the short fibres into a corner of the cut face, leaving the
+  // lettering clear. The other end stays down inside its bronze sleeve.
+  float tuck=1.-smoothstep(.078,.96,t);
+  vec2 corner=uCorner*vec2(.324,-.339);
+  float spread=1.-.87*uCorner*(1.-smoothstep(.05,.29,t));
+  centre.yz*=spread;
+  centre.yz+=corner*tuck;
+  float u=clamp((t-.078)/.882,0.,1.);
+  along.yz=along.yz*spread-along.x*corner*(6./.882)*u*(1.-u);
+  // A short bow at the eyelet lets the fibres fan out before turning
+  // back into the mortise. Keep both ends and the lighting anchor fixed.
+  float v=clamp((t-.043)/.452,0.,1.);
+  vec2 bend=uCorner*vec2(-.205,-.169);
+  centre.yz+=bend*(16.*v*v*(1.-v)*(1.-v));
+  along.yz+=bend*(32./.452)*v*(1.-v)*(1.-2.*v)*along.x;
+  #endif
   #ifdef STREAM
   // Carry the whole cross-section from the suspended lock to the floor.
   // Position.xy are offsets across the bundle, z is the knot.
@@ -219,7 +239,10 @@ function skein(shared,width,motion,seed,offsets=null,stream=false) {
       vertexShader,fragmentShader,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true});
     // The lens mask belongs to the near fibres too. Keep the actual
     // background in the gaps but don't diffuse the silk across the bevel.
-    if(fastened)mat.defines.FASTENED=1;
+    if(fastened){
+      mat.defines.FASTENED=1;
+      mat.uniforms.uCorner={value:0};
+    }
     if(sharp){
       mat.blending=CustomBlending;
       mat.blendSrc=SrcAlphaFactor;mat.blendDst=OneMinusSrcAlphaFactor;
@@ -407,7 +430,7 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
     halo=pulse(shared,frames.flight,lock.beams);
     group.add(halo,...tails.map(t=>t.thread));
   }
-  function pose(t,focus,id,orbit) {
+  function pose(t,focus,id,orbit,read=0) {
     const first=lock.beams[0],flight=t-(PANORAMA-1);
     opening.follow(t,lock.macro);
     silk.level((small?.71:.618)*smooth(1.28,1.81,t));
@@ -430,7 +453,9 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
         c.scale.x=span+.629;
         // Share the exposed section of the ribbon with the surface shader.
         const at=(v,x)=>v.set(x,0,0).applyQuaternion(c.quaternion).add(c.position);
-        at(shared.uThreadStart.value,.18);
+        const corner=smooth(.04,.52,read);
+        c.material.uniforms.uCorner.value=corner;
+        shared.uThreadStart.value.set(.18,.324*corner,-.339*corner).applyQuaternion(c.quaternion).add(c.position);
         at(shared.uThreadEnd.value,span+.24);
         shared.uThreadPower.value=power*.64;
       }
