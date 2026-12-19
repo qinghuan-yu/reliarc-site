@@ -1,64 +1,16 @@
-import {ShapePath,ExtrudeGeometry,DataTexture,RedFormat,LinearFilter,LinearMipmapLinearFilter,
-  ShaderMaterial} from './lib/three.module.min.js';
+import * as T from './lib/three.module.min.js';
 
-// Mill marks on the +Z face of x22. The drawing is also the shadow caster.
-// Its origin, dimensions and pixel pitch are shared with the bronze shader.
-const width=2048,height=512,pitch=1/1600;
-const x0=2.858,y0=.301;
-export const inscriptionUV=/*glsl*/`
-  vec2 dieUV(vec2 p){
-    return (p-vec2(${x0},${y0}))/vec2(${width*pitch},-${height*pitch})+.5;
+// Beam-local coordinates. The light sheet stays parallel to x22, including
+// during the pullback. The small normal displacement never rotates it.
+const width=2048,height=512,pitch=1/1640;
+const x0=3.113,y0=.395;
+const lightLevel=/*glsl*/`
+  float localX(float u){return ${x0}+(u-.5)*${width*pitch};}
+  uniform float uProjection;
+  float lightAt(float x){
+    return smoothstep(0.,1.,uProjection+.86*uProjection*(1.-uProjection)*(x-${x0}));
   }
 `;
-
-// Trace the half-coverage isoline, rather than extruding pixel cells.
-// Clockwise outer contours and counterclockwise counters go to Three as
-// separate paths. This also handles replacement text in the local fonts.
-const edges=[[],[0,3],[1,0],[1,3],[2,1],[0,3,2,1],[2,0],[2,3],
-  [3,2],[0,2],[1,0,3,2],[1,2],[3,1],[0,1],[3,0],[]];
-function outlines(mask,w,h){
-  const next=new Map(),paths=new ShapePath();
-  for(let y=0;y<h-1;y++)for(let i=y*w,end=i+w-1;i<end;i++){
-    const code=(mask[i]>>7)|((mask[i+1]>>7)<<1)|((mask[i+w+1]>>7)<<2)|((mask[i+w]>>7)<<3);
-    if(!code||code===15)continue;
-    const ids=[i*2,i*2+3,(i+w)*2,i*2+1],pair=edges[code];
-    for(let j=0;j<pair.length;j+=2)next.set(ids[pair[j]],ids[pair[j+1]]);
-  }
-  for(const start of next.keys()){
-    const line=[];
-    let id=start;
-    do{
-      const j=id>>1,vertical=id&1;
-      const f=(127.5-mask[j])/(mask[j+(vertical?w:1)]-mask[j]);
-      line.push([j%w+.5+(vertical?0:f),h-.5-Math.floor(j/w)-(vertical?f:0)]);
-      const to=next.get(id);
-      if(to===undefined)throw new Error('Open inscription outline');
-      next.delete(id);id=to;
-    }while(id!==start);
-    // Retain sub-pixel accuracy on curved serifs without tessellating
-    // hundreds of collinear points on the straight stems.
-    line.push(line[0]);
-    const keep=[];
-    function simplify(i,j){
-      const [x,y]=line[i],dx=line[j][0]-x,dy=line[j][1]-y;
-      let max=.56*.56,split=i;
-      for(let k=i+1;k<j;k++){
-        const a=line[k][0]-x,b=line[k][1]-y;
-        const u=Math.min(1,Math.max(0,(a*dx+b*dy)/(dx*dx+dy*dy||1)));
-        const d=(a-dx*u)**2+(b-dy*u)**2;
-        if(d>max){max=d;split=k;}
-      }
-      if(split===i)keep.push(line[i]);
-      else{simplify(i,split);simplify(split,j);}
-    }
-    simplify(0,line.length-1);
-    if(keep.length<3)continue;
-    paths.moveTo(...keep[0]);
-    for(let i=1;i<keep.length;i++)paths.lineTo(...keep[i]);
-    paths.currentPath.closePath();
-  }
-  return paths.toShapes();
-}
 
 function line(ctx,text,font,top,cap,span,track){
   ctx.font=font;
@@ -74,7 +26,7 @@ function line(ctx,text,font,top,cap,span,track){
   ctx.scale(size,size);
   let x=0;
   for(const [i,ch] of letters.entries()){
-    ctx.fillText(ch,x,0);
+    ctx.fillText(ch,x,0);ctx.lineWidth=1.15;ctx.strokeText(ch,x,0);
     x+=metrics[i].width+gap/size;
   }
   ctx.restore();
@@ -82,94 +34,171 @@ function line(ctx,text,font,top,cap,span,track){
 }
 
 export async function makeInscription({inscription,legend=''}){
-  const font='700 256px Garamond, Song, serif',small='80px Song, serif';
+  const font='256px Garamond, Song, serif',small='80px Song, serif';
   await Promise.allSettled([document.fonts.load(font,inscription),document.fonts.load(small,legend)]);
   const tile=document.createElement('canvas');
   tile.width=width;tile.height=height;
   const ctx=tile.getContext('2d',{willReadFrequently:true});
-  line(ctx,inscription,font,115,150,1572,120);
+  line(ctx,inscription,font,112,152,1518,132);
   if(legend){
-    const span=line(ctx,legend,small,331,64,1280,50);
+    const span=line(ctx,legend,small,332,67,1220,52);
     // Tapered stops either side of the short second line.
     for(const side of [-1,1]){
       ctx.save();
-      ctx.translate(width/2+side*(span/2+57),363);ctx.scale(side,1);
+      ctx.translate(width/2+side*(span/2+57),365);ctx.scale(side,1);
       ctx.beginPath();
       ctx.moveTo(-10,0);ctx.lineTo(0,9);ctx.lineTo(10,0);ctx.lineTo(0,-9);ctx.closePath();
-      ctx.moveTo(29,-2);ctx.lineTo(711-span/2,0);ctx.lineTo(29,2);ctx.closePath();
+      ctx.moveTo(29,-2);ctx.lineTo(684-span/2,0);ctx.lineTo(29,2);ctx.closePath();
       ctx.fill();ctx.restore();
     }
   }
   const alpha=ctx.getImageData(0,0,width,height).data,mask=new Uint8Array(width*height);
   for(let i=0;i<mask.length;i++)mask[i]=alpha[i*4+3];
-  const shadow=new DataTexture(mask,width,height,RedFormat);
-  shadow.generateMipmaps=true;
-  shadow.minFilter=LinearMipmapLinearFilter;shadow.magFilter=LinearFilter;
-  shadow.needsUpdate=true;
-  const shapes=outlines(mask,width,height);
-  const geometry=new ExtrudeGeometry(shapes,{depth:15,bevelThickness:3.6,bevelSize:1.7,bevelSegments:2});
-  geometry.deleteAttribute('uv');
-  geometry.clearGroups();
-  geometry.translate(-width/2,-height/2,2);
-  // A shallower setting keeps the small strokes distinct at a grazing angle.
-  const points=geometry.attributes.position;
-  for(let i=0;i<points.count;i++)if(points.getY(i)<-40)points.setZ(i,points.getZ(i)*.45);
-  geometry.computeVertexNormals();
-  geometry.scale(pitch,pitch,pitch);
-  geometry.translate(x0,y0,0);
-  return {geometry,shadow};
+  const glyphs=new T.DataTexture(mask,width,height,T.RedFormat);
+  glyphs.generateMipmaps=true;glyphs.minFilter=T.LinearMipmapLinearFilter;
+  glyphs.magFilter=T.LinearFilter;glyphs.anisotropy=4;
+  glyphs.needsUpdate=true;
+  return glyphs;
 }
 
-// The embossed faces, bevels and bronze sides all write their actual
-// depth. The same grazing lamp as on the beam picks up the filed edges.
-export function letterFinish(shared,chosen){
-  return new ShaderMaterial({uniforms:{...shared,uChosen:chosen},
+// The projection emits light without writing a rectangular surface to
+// the depth buffer. Only the bright strokes enter the lens focus mask.
+const light={
+  transparent:true,depthWrite:false,blending:T.CustomBlending,
+  blendSrc:T.OneFactor,blendDst:T.OneFactor,
+  blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor
+};
+export function makeProjection(shared,half,wireAt){
+  const face=new T.PlaneGeometry(width*pitch,height*pitch);
+  const uniforms={uTime:shared.uTime,uProjection:shared.uProjection,uPixels:shared.uPixels,
+    uGlyphs:shared.uInscription,uLift:{value:0}};
+  const image=new T.Mesh(face,new T.ShaderMaterial({
+    ...light,uniforms,
     vertexShader:/*glsl*/`
-      centroid varying vec3 P,N;
-      varying vec3 worldRay;
-      varying vec3 eye;
+      varying vec2 mark;
       void main(){
-        P=position;N=normal;
-        vec4 v=modelViewMatrix*vec4(position,1.);
-        eye=-v.xyz*mat3(modelViewMatrix);
-        worldRay=mat3(modelMatrix)*reflect(-normalize(eye),normal);
-        gl_Position=projectionMatrix*v;
+        mark=vec2(uv.x,1.-uv.y);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:/*glsl*/`
-      centroid varying vec3 P,N;
-      varying vec3 worldRay;
-      varying vec3 eye;
-      uniform sampler2D uNoise,uBronze;
-      uniform samplerCube uLantern;
-      uniform float uTime,uStep,uChosen,uProbeRes;
-      uniform vec4 uInk;
+      ${lightLevel}
+      uniform sampler2D uGlyphs;
+      uniform float uTime;
+      varying vec2 mark;
       void main(){
-        vec3 n=normalize(N),v=normalize(eye);
-        vec3 light=normalize(vec3(-.56,1.,.68));
-        vec2 uv=P.xy*vec2(.81,3.1);
-        vec3 grain=texture2D(uNoise,uv).rgb-.5;
-        float tooth=texture2D(uBronze,uv*.56).r-.12;
-        float brush=grain.g*.33+tooth*.55+grain.b*.17;
-        vec3 hall=textureLod(uLantern,worldRay+vec3(.12,.19,.09)*brush,uProbeRes-3.92).rgb;
-        vec3 ray=reflect(-v,n);
-        float rim=pow(max(0.,dot(ray,light)),9.);
-        float lit=max(0.,dot(n,light));
-        float cap=smoothstep(.63,.987,n.z);
-        float streak=P.x-.47*P.y-2.713-.152*cos(uTime*.51)+.21*(v.x-.59);
-        float beam=exp(-streak*streak*28.);
-        float key=step(.27,P.y);
-        float base=smoothstep(0.,mix(.005,.012,key),P.z);
-        float horizon=(P.y-.365+.043*streak+.092*(v.y+.45)+.029*grain.g)*47.;
-        float edge=exp(-horizon*horizon);
-        vec3 side=mix(vec3(.057,.023,.011),vec3(.578,.331,.114),.42*base+.56*lit);
-        vec3 face=mix(vec3(.574,.342,.128),vec3(.99,.847,.564),.32*beam+.22*base+.26*edge);
-        face+=vec3(1.,.91,.67)*(.118*edge+.045*beam+.12*(1.-key));
-        vec3 colour=mix(side,face,cap);
-        colour+=vec3(1.,.885,.65)*(.72*rim+.38*lit*(1.-cap)+.17*hall);
-        colour*=1.+brush*(.72+.35*base);
-        colour*=.63+.37*base;
-        colour=mix(uInk.rgb,colour,smoothstep(.43-.04*P.x,.94-.04*P.x,uStep));
-        gl_FragColor=vec4(colour,smoothstep(1.02,1.51,uStep)*(1.-step(.00001,uChosen)));
+        float type=texture2D(uGlyphs,mark).r;
+        float inner=textureLod(uGlyphs,mark,3.47).r;
+        float outer=textureLod(uGlyphs,mark,5.32).r;
+        float veil=textureLod(uGlyphs,mark,6.65).r;
+        float rim=max(0.,type-inner);
+        vec2 gate=smoothstep(vec2(0.),vec2(.106,.16),.5-abs(mark-.5));
+        float fade=gate.x*gate.y*lightAt(localX(mark.x));
+        float beam=mark.x-.16*mark.y-.41-.346*sin(.65*uTime);
+        float pulse=exp(-beam*beam*316.);
+        float scan=mark.y*61.+.043*sin(uTime*.87);
+        float bands=cos(6.283185*scan-1.6*uTime)*(1.-smoothstep(.32,.56,fwidth(scan)));
+        vec3 ivory=vec3(1.,.948,.778);
+        vec3 gold=vec3(1.,.659,.264);
+        vec3 core=mix(ivory,gold,.04+.23*mark.y);
+        vec3 body=core*(type*(.81+.16*pulse+.17*bands)+.31*rim);
+        vec3 haze=gold*(.21*inner+.42*outer+.27*veil)*(.74+.53*pulse);
+        gl_FragColor=vec4((body+haze)*fade,min(1.,type+.52*inner)*fade);
       }`
-  });
+  }));
+  image.position.set(x0,y0,half);
+  image.floatAt=seconds=>{
+    const depth=.302+.01*Math.sin(.61*seconds)+.005*Math.sin(.31*seconds+1.1);
+    image.position.z=half+depth;
+    uniforms.uLift.value=depth;
+  };
+  image.floatAt(0);
+  image.frustumCulled=false;
+  image.renderOrder=3;
+  // Sample real ink pixels once. Each wisp travels from one of the three
+  // gold veins to its own stroke, meeting the moving optical plane exactly.
+  const mask=uniforms.uGlyphs.value.image.data;
+  const target=[],source=[];
+  let seed=28;
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  for(let i=0;i<64000&&target.length<3*1050;i++){
+    const index=Math.floor(random()*mask.length);
+    if(mask[index]<128)continue;
+    const x=(index%width+.5-width/2)*pitch,y=(height/2-Math.floor(index/width)-.5)*pitch;
+    const start=x*.93+(random()-.5)*.016;
+    target.push(x,y,random());
+    source.push(start,wireAt(x0+start,index%3-1)-y0,random());
+  }
+  const dust=new T.BufferGeometry();
+  dust.setAttribute('position',new T.Float32BufferAttribute(target,3));
+  dust.setAttribute('source',new T.Float32BufferAttribute(source,3));
+  const motes=new T.Points(dust,new T.ShaderMaterial({
+    ...light,uniforms,
+    vertexShader:/*glsl*/`
+      ${lightLevel}
+      attribute vec3 source;
+      uniform float uTime,uLift;
+      uniform vec2 uPixels;
+      varying vec3 spark;
+      void main(){
+        float seed=position.z;
+        float t=fract(seed+uTime*(.084+.139*source.z));
+        float flutter=sin(3.141593*t);
+        vec3 p=mix(vec3(source.xy,.004-uLift),vec3(position.xy,0.),t);
+        p.xy+=flutter*.008*vec2(sin(13.*seed+uTime),cos(41.*seed+.56*uTime));
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*eye;
+        float size=uPixels.y*projectionMatrix[1][1]/(-2.*eye.z);
+        float rare=step(.964,source.z);
+        gl_PointSize=clamp(size*(.004+.006*seed+.01*rare),1.5,24.);
+        spark=vec3((.24+.61*rare)*lightAt(${x0}+p.x)*flutter,source.z,t);
+      }`,
+    fragmentShader:/*glsl*/`
+      varying vec3 spark;
+      void main(){
+        vec2 r=gl_PointCoord-.5;
+        float d=dot(r,r);
+        float a=spark.x*(exp(-d*104.)+.15*exp(-d*18.));
+        gl_FragColor=vec4(mix(vec3(1.,.63,.21),vec3(1.,.974,.839),spark.z)*a,a);
+      }`
+  }));
+  motes.frustumCulled=false;
+  motes.renderOrder=2;
+  // The fine shafts fan out from the illuminated ridge. Their density
+  // comes from the horizontal distribution of ink, not an opaque quad.
+  const fan=new T.PlaneGeometry(width*pitch,1,112,1);
+  const pos=fan.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),top=pos.getY(i)>0;
+    pos.setXYZ(i,top?x:x*.93,top?.064:wireAt(x0+x*.93,1)-y0,top?0:.004);
+  }
+  const rays=new T.Mesh(fan,new T.ShaderMaterial({
+    ...light,uniforms,side:T.DoubleSide,forceSinglePass:true,
+    vertexShader:/*glsl*/`
+      uniform float uLift;
+      varying vec2 beam;
+      void main(){
+        vec3 p=position;
+        p.z-=uLift*(1.-uv.y);
+        beam=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:/*glsl*/`
+      ${lightLevel}
+      varying vec2 beam;
+      uniform sampler2D uGlyphs;
+      uniform float uTime;
+      void main(){
+        float x=beam.x,t=beam.y;
+        float ink=textureLod(uGlyphs,vec2(x,.36),5.83).r;
+        float shimmer=.53+.24*cos(73.*x+.61*uTime)+.15*sin(208.*x-.49*uTime);
+        float falloff=(1.-smoothstep(.14,1.,t))*(.62+1.36*exp(-t*19.));
+        float density=shimmer*ink*falloff*lightAt(localX(x));
+        gl_FragColor=vec4(vec3(1.,.69,.32)*density*.67,density);
+      }`
+  }));
+  rays.frustumCulled=false;
+  image.add(motes,rays);
+  // Only the main eye sees light. The picking and shadow cameras ignore it.
+  image.traverse(item=>item.layers.set(3));
+  return image;
 }

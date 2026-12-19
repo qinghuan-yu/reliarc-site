@@ -9,8 +9,9 @@ import {wide,square,portrait} from './views/positions.js';
 export function stillFrame(ratio,page){
   const lens=ratio>1.2?wide:ratio<.66?portrait:square;
   const fit=ratio*lens.height/lens.width;
+  // Preserve the projected letters at both extremes of the viewport.
   // Leave room for the lowest pin above the tick rail on short screens.
-  const crop=page<2?1.28:page===PANORAMA?1.048:page>=FOCUS?1.054:1.103;
+  const crop=page===0?1.28:page===PANORAMA?1.048:page>=FOCUS?1.054:1.103;
   const height=fit>1?Math.min(fit,crop):Math.min(1,fit*crop);
   const width=height/fit;
   return {lens,height,width,imageW:width*lens.fullWidth/lens.width,imageH:height*lens.fullHeight/lens.height};

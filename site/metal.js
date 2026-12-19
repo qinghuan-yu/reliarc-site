@@ -1,6 +1,5 @@
 import { ShaderMaterial,BufferGeometry,Float32BufferAttribute,MathUtils,Vector3 } from './lib/three.module.min.js';
 import {skylight,probeLevels} from './skylight.js';
-import {inscriptionUV} from './inscription.js';
 
 // Keep the input spline on the surface of the first carved channel.
 export const grooveAt = x=>MathUtils.lerp(
@@ -163,7 +162,7 @@ varying vec3 W,V;
 varying vec3 toLight,localEye;
 uniform vec3 uCuts[3];
 varying vec4 L;
-uniform sampler2D uBronze,uJade,uShadow,uNoise,uInscription;
+uniform sampler2D uBronze,uJade,uShadow,uNoise;
 uniform samplerCube uLantern,uGallery;
 uniform float uRoom,uProbeRes;
 uniform mat3 uView;
@@ -181,19 +180,6 @@ uniform vec2 uPixels;
 
 float sq(float v){return v*v;}
 float sat(float v){return clamp(v,0.,1.);}
-${inscriptionUV}
-vec3 letterShadow(vec3 c){
-  if(uStyle<3.5||localN.z<.99)return c;
-  vec2 uv=dieUV(P.xy);
-  if(any(greaterThan(abs(uv-.5),vec2(.5))))return c;
-  // The ceiling light rakes down the bronze from the left. Sample the
-  // caster at progressively wider penumbras, in the same local frame.
-  vec2 slope=vec2(.006,.04)*mix(.47,1.,smoothstep(.27,.286,P.y));
-  float contact=textureLod(uInscription,uv,3.18).r;
-  float soft=textureLod(uInscription,uv-slope*.5,3.65).r;
-  float shade=textureLod(uInscription,uv-slope,3.98).r;
-  return c*(1.-min(.94,.76*contact+.51*soft+.73*shade));
-}
 float hash(vec2 p){
   vec3 t=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   t+=dot(t,t.yzx+33.33);
@@ -612,7 +598,6 @@ void main(){
   float close=1.-smoothstep(1.02,1.51,uStep);
   float sharp=step(3.5,uStyle)*close;
   c=mix(c,vec3(.029,.019,.014)+vec3(.041,.027,.015)*rim,close-sharp);
-  c=letterShadow(c);
   c=mix(c,uInk.rgb,sharp>.5?1.-smoothstep(.43-.04*P.x,.94-.04*P.x,uStep):uInk.w);
   gl_FragColor=vec4(c,1.-step(.00001,uChosen)-sharp);
 }
@@ -940,7 +925,6 @@ void main() {
     c=mix(c,indirect,close-inFocus);
   }
   // Alpha tags the sharp object for the optical pass. All solids write depth.
-  c=letterShadow(c);
   c=mix(c,uInk.rgb,inFocus>.5?1.-smoothstep(.43-.04*P.x,.94-.04*P.x,uStep):uInk.w);
   gl_FragColor=vec4(max(c,vec3(.001)),1.-step(.00001,uChosen)-inFocus);
 }

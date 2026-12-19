@@ -1,5 +1,5 @@
 import {screens,works,notes,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCUS,
-  isKey,pageFor,lockPin,shots,subjects} from './content.js';
+  isKey,pageFor,lockPin,shots,subjects,projectionAt} from './content.js';
 import {Travel,Inspection,parseLocation,gestures} from './navigation.js';
 import {makePrint} from './print.js';
 import {draft} from './copy.js';
@@ -199,8 +199,6 @@ function showFrame(n){
   main.dataset.view=n===PANORAMA?'panorama':n>=FOCUS?'focus':isKey(n)?'key':n===2?'lock':'night';
   main.dataset.side=screens[n].side??'';
   main.setAttribute('aria-label',frameName(n));
-  if(screens[n].legend)main.setAttribute('aria-description',screens[n].legend);
-  else main.removeAttribute('aria-description');
   $$('.verse').forEach(e=>{e.hidden=+e.dataset.verse!==n;});
   if(!travel.tween)selectTick(n);
   $('#next').hidden=n>=PANORAMA;
@@ -247,10 +245,16 @@ function caption(){
   const visibility=passing?0:readable(1-d*(n>PANORAMA?2.7:2.33));
   return {n,d,passing,visibility};
 }
-let lastOpacity=-1,lastMarkerOpacity=-1;
-function updateUI({n,d,passing,visibility}){
+let lastOpacity=-1,lastMarkerOpacity=-1,lastLegend=null;
+function updateUI({n,d,passing,visibility},projection){
   const tw=travel.tween;
   if(n!==frame)showFrame(n);
+  const legend=projection?screens[n].legend:null;
+  if(legend!==lastLegend){
+    if(legend)main.setAttribute('aria-description',legend);
+    else main.removeAttribute('aria-description');
+    lastLegend=legend;
+  }
   if(visibility!==lastOpacity)verseLayer.style.opacity=lastOpacity=visibility;
 
   // Turn the ring away with its jade face when the lock is spun by hand.
@@ -293,6 +297,7 @@ function updateUI({n,d,passing,visibility}){
 }
 function draw(hoverResponse=1){
   const text=caption();
+  const projection=projectionAt(travel.step,text.n,text.passing);
   // Selecting a different work must not briefly expand
   // the previous project's description while its title is leaving.
   const tw=travel.tween;
@@ -300,9 +305,9 @@ function draw(hoverResponse=1){
   main.classList.toggle('expanded',expanded);
   world.draw({step:Math.min(PANORAMA,travel.step),focus:Math.max(0,travel.step-PANORAMA),id:travel.id,
     hover:travel.tween?-1:hover,seconds:clock,drag,mouseX:parallax[0],mouseY:parallax[1],
-    caption:text.visibility,page:text.n,path:travel.orbit,expanded,inspect:inspection.value,
+    caption:text.visibility,page:text.n,projection,path:travel.orbit,expanded,inspect:inspection.value,
     hoverResponse,moving:!!tw||dragging||inspection.moving});
-  updateUI(text);
+  updateUI(text,projection);
 }
 function tick(now) {
   animation=0;

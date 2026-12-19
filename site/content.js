@@ -37,6 +37,12 @@ export const screens=[
   ...notes
 ];
 export const frameName=i=>isKey(i)?screens[i].title:i>=FOCUS?screens[i].label:screens[i].inscription||screens[i].label;
+// Reveal only at the engraved close-up. Crossing it on a long jump is
+// not a stop, even when the chapter counter passes through exactly 1.
+export function projectionAt(step,page,passing=false){
+  if(page!==1||passing)return 0;
+  return Math.max(0,Math.min(1,(step-.856)/.13,(1.104-step)/.098));
+}
 export const chapterPath = i => i ? '/scene/' + screens[i].slug : '/';
 export const workAt = i => isKey(i) ? works[i-FIRST_KEY] : i>=FOCUS ? works[i-FOCUS] : undefined;
 export const pageFor = (step,id) => step===FOCUS?FOCUS+subjects[id]:step;

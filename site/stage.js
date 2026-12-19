@@ -9,7 +9,7 @@ import {makeWeave,windRate} from './weave.js';
 import {makeAtrium} from './atrium.js';
 import {floorLevel} from './architecture.js';
 import {vertexShader,fragmentShader,edgeShader} from './optical-pass.js';
-import {PANORAMA,FIRST_KEY,screens,shots} from './content.js';
+import {PANORAMA,FIRST_KEY,screens,shots,projectionAt} from './content.js';
 import {compositions} from './slots.js';
 
 const sampler=new T.TextureLoader();
@@ -86,7 +86,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   const target=new T.WebGLRenderTarget(1,1,{generateMipmaps:true,samples:4,
     minFilter:T.LinearMipmapLinearFilter,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
   const u={
-    uTime:uniform(0),uStep:uniform(0),uNight:uniform(0),uBurst:uniform(0),uFocus:uniform(0),
+    uTime:uniform(0),uStep:uniform(0),uProjection:uniform(0),uNight:uniform(0),uBurst:uniform(0),uFocus:uniform(0),
     uWind:uniform(0),uFill:uniform(1),uInk:uniform(new T.Vector4(.048,.034,.029,0)),
     uFlightStart:uniform(PANORAMA-1),uHover:uniform(0),uGlow:uniform(0),uBranch:uniform(0),uMobile:uniform(0),
     uBronze:uniform(null),uJade:uniform(null),uInscription:uniform(null),uShadow:uniform(occluders.depthTexture),
@@ -185,14 +185,13 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     makeInscription(screens[1])
   ]);
   startWeave?.(showWeave,slow);
-  const [bronze,jade,bounce,letters]=await surfaces;
-  u.uBronze.value=bronze;u.uJade.value=jade;u.uBounce.value=bounce;u.uInscription.value=letters.shadow;
+  [u.uBronze.value,u.uJade.value,u.uBounce.value,u.uInscription.value]=await surfaces;
   const detail=slow?1:Math.min(renderer.capabilities.getMaxAnisotropy()||1,small?4:8);
   u.uBronze.value.anisotropy=u.uJade.value.anisotropy=detail;
   await breathe();
   const hall=makeAtrium(u,small,slow);onReady?.();
   await breathe();
-  const lock=makeLock(u,letters.geometry),silk=makeSilk(u,lock,small,opening);onReady?.();
+  const lock=makeLock(u),silk=makeSilk(u,lock,small,opening);onReady?.();
   const rig=makeRig(u,lock);
   fibres.add(silk.fine);
   world.add(lock.group,silk.group,rig,hall.group);
@@ -287,7 +286,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     u.uAperture.value=pullback*T.MathUtils.lerp(aperture,.00123,last)*(1-focus);
   }
   function draw({step:t,seconds=0,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
-    caption=0,page=Math.round(t),path,expanded=false,inspect=0,hoverResponse=1,moving=false},prime=false){
+    caption=0,page=Math.round(t),projection=projectionAt(t,page),path,expanded=false,inspect=0,hoverResponse=1,moving=false},prime=false){
     if(!frames)return;
     if(slow&&!prime&&moving!==movingOnCPU){
       movingOnCPU=moving;
@@ -298,6 +297,8 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const orbit=path&&orbitView(frames,path);
     wind(seconds);
     camera.layers.set(t<=.25?2:0);
+    u.uProjection.value=projection;
+    if(projection>0)camera.layers.enable(3);
     u.uInk.value.w=1-smooth(.25,.93,t);
     u.uTime.value=seconds;u.uStep.value=t;
     u.uNight.value=1-smooth(1.02,1.87,t);
@@ -313,7 +314,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     // Translate the eye, not the projection or the hit areas. The physical
     // displacement is largest when the individual pieces fill the well.
     if(mouseX||mouseY){
-      const a=smooth(1.64,2,t), glide=smooth(.12,1,f);
+      const a=smooth(1.64,2,t)+.36*Math.min(1,aspect)*fade(.76,1,1,1.31,t),glide=smooth(.12,1,f);
       const x=-mouseX*a*(.24+Math.min(1.32,.88*aspect)*glide);
       const y=mouseY*a*(.14+.63*glide);
       const shift=V(x,y,0).applyQuaternion(frame.q);
@@ -380,6 +381,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   }
   function position(){
     return {eye:u.uEye.value.toArray(),direction:frame.q.toArray(),pulls:lock.keys.map(b=>b.pull),
+      projection:camera.layers.isEnabled(3)?u.uProjection.value:0,
       beams:lock.beams.map(b=>[...b.pose.p.toArray(),...b.pose.q.toArray()])};
   }
   // Warm every material while loading, including the two initially
@@ -389,6 +391,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   const tiny=Math.min(1,72/Math.max(canvas.clientHeight,1));
   resize(canvas.clientWidth,canvas.clientHeight,startWeave?1:tiny);
   const shadowScene=new T.Scene().add(new T.Mesh(lock.macro.model.geometry,depthPass));
+  camera.layers.enable(3);
   renderer.setRenderTarget(target);
   const sceneReady=renderer.compileAsync(world,camera);
   renderer.setRenderTarget(occluders);

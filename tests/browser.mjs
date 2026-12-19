@@ -383,6 +383,14 @@ async function checkEntry(){
   }finally{release();}
   await open;
   assert.ok((await p.evaluate(()=>sampleSilk())).centre>700);
+  // A direct jump goes past the copper without projecting a stray title.
+  await p.locator('#ticks [data-go="2"]').click();
+  await p.waitForFunction(()=>shanhe.state().at>.9);
+  const passing=await state(p);
+  assert.ok(passing.at<1.1&&passing.moving);
+  assert.equal(passing.projection,0);
+  assert.equal(await p.locator('#journey').getAttribute('aria-description'),null);
+  await settled(p,2);
   const change=await p.evaluate(()=>{
     const gl=document.querySelector('#stage').getContext('webgl2');
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
@@ -400,39 +408,56 @@ async function checkEntry(){
   assert.ok(change<.6,'The hall layer must not flash over the ink ('+change+')');
   await p.evaluate(()=>shanhe.freeze(1));
   assert.ok((await p.locator('#journey').getAttribute('aria-label')).endsWith('RELIARC'));
-  const relief=await p.evaluate(async()=>{
+  const projection=await p.evaluate(async()=>{
     const {makeInscription}=await import('/inscription.js');
     const {screens}=await import('/content.js');
     const {wireAt}=await import('/metal.js');
     const {makeLock}=await import('/joinery.js');
     const {project,getFrames,apply,V}=await import('/optics.js');
-    const {geometry,shadow}=await makeInscription(screens[1]);
-    const {macro,groove}=makeLock({},geometry);
-    const mesh=macro.part.children.find(m=>m.geometry===geometry);
-    const {position,normal}=geometry.attributes;
-    const tops=[new Set(),new Set()];
-    let margin=1,gap=1;
-    const frames=[1/3,.392,.462,.69,1,1.201,16/9,32/9].map(a=>getFrames(a,groove)[1]);
-    for(let i=0;i<position.count;i++){
-      const v=V().fromBufferAttribute(position,i).add(mesh.position);
-      if(normal.getZ(i)>.99999)tops[+(v.y>.27)].add(v.z);
-      gap=Math.min(gap,v.y-wireAt(v.x,1));
-      const pt=apply(v,macro);
-      for(const f of frames){
+    const {stillFrame}=await import('/print.js');
+    const glyphs=await makeInscription(screens[1]);
+    const {macro,groove}=makeLock({uInscription:{value:glyphs}});
+    const image=macro.part.children.find(m=>m.layers.isEnabled(3));
+    let luminous=true;
+    image.traverse(m=>{
+      luminous&&=m.material.transparent&&m.material.depthTest&&!m.material.depthWrite&&!m.layers.isEnabled(0);
+    });
+    const {source,position}=image.children.find(m=>m.isPoints).geometry.attributes;
+    let gap=0;
+    for(let i=0;i<source.count;i++){
+      const x=image.position.x+source.getX(i),y=image.position.y+source.getY(i);
+      gap=Math.max(gap,Math.min(...[-1,0,1].map(l=>Math.abs(y-wireAt(x,l)))));
+    }
+    const depths=Array.from({length:30},(_,i)=>{image.floatAt(i);return image.position.z;});
+    const lo=Math.min(...depths),hi=Math.max(...depths);
+    const views=[1/3,.392,.462,.659,.66,1,1.2,1.201,16/9,32/9].flatMap(a=>{
+      const {lens,width,height}=stillFrame(a,1);
+      return [[getFrames(a,groove)[1],1,1],[getFrames(lens.width/lens.height,groove)[1],width,height]];
+    });
+    let margin=1;
+    for(const z of [lo,hi])for(let i=0;i<position.count;i++){
+      const pt=apply(V(image.position.x+position.getX(i),image.position.y+position.getY(i),z),macro);
+      for(const [f,w,h] of views){
         const {x,y}=project(f,pt);
-        margin=Math.min(margin,x,y,1-x,1-y);
+        margin=Math.min(margin,.5-Math.abs(x-.5)*w,.5-Math.abs(y-.5)*h);
       }
     }
-    geometry.dispose();shadow.dispose();
-    return {legend:screens[1].legend,margin,gap,tops:tops.map(set=>[...set])};
+    glyphs.dispose();
+    return {legend:screens[1].legend,luminous,margin,gap,lo,hi,count:source.count,parallel:image.quaternion.w===1};
   });
-  assert.equal(await p.locator('#journey').getAttribute('aria-description'),relief.legend);
-  assert.ok(relief.margin>.035&&relief.gap>.03,JSON.stringify(relief));
-  const [sub,main]=relief.tops;
-  assert.ok(sub.length===1&&main.length===1&&main[0]>sub[0]&&sub[0]>.469,JSON.stringify(relief.tops));
+  assert.equal(await p.locator('#journey').getAttribute('aria-description'),projection.legend);
+  const {lo,hi,margin,gap,luminous,count,parallel}=projection;
+  assert.ok(luminous&&parallel&&count>500&&gap<1e-6,JSON.stringify(projection));
+  assert.ok(margin>.035&&lo>.74&&hi<.8&&hi-lo>.01,JSON.stringify(projection));
+  const stops=await p.evaluate(hall=>[0,.85,1,1.11,2,3,hall,hall+1,1.11,1,.85].map(step=>{
+    shanhe.freeze(step);
+    return [shanhe.state().projection,document.querySelector('#journey').hasAttribute('aria-description')];
+  }),PANORAMA);
+  assert.deepEqual(stops,stops.map((_,i)=>i===2||i===9?[1,true]:[0,false]));
   await p.close();
-  console.log('OK  opening silk, continuous dark ground, two levels of raised type clear of the wire');
+  console.log('OK  opening silk, continuous dark ground, floating lettering lit from three veins');
 }
+
 
 async function checkSilk(){
   const p=await page(1152,648,{reducedMotion:'reduce'});

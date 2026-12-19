@@ -40,7 +40,7 @@
 
 每根丝线分配到三道金槽之一。前端先落下，余线沿同一条曲线收紧。[金纹](site/metal.js) 有弧形横截面，网格和着色器使用相同的槽线和间距。尾部通过 `threadX` 映射到铜面的局部坐标，按 `bindTime` 的时刻贴稳、点亮并沉入槽内。修改槽形时运行 `npm test` 检查净距，运行 `node tests/browser.mjs silk` 从顶点着色器读取贴合位置，对照实体金槽。
 
-第二幕的 [立体题字](site/inscription.js) 装在刻字榫的正面。载入时从站内字体提取笔画轮廓，生成带倒角的金属字，主行比副行更高。两个字面都与梁面平行，投影和金线使用同一组局部坐标。主行由 [content.js](site/content.js) 中的 `inscription` 设置，副行由 [copy.js](site/copy.js) 中的 `legend` 设置。改字后刷新即可查看，运行 `npm run views -- --opening` 更新第二幕的静态图。
+第二幕的 [全息题字](site/inscription.js) 悬在铜梁上方，字面与梁面平行。光点从三道金纹升起，落在由站内字体生成的笔画上。字面沿法线轻轻浮动，仰角和视差由实体相机决定。投影只在第二幕特写中亮起，跨幕经过时保持熄灭，不参与阴影和拾取。主行由 [content.js](site/content.js) 中的 `inscription` 设置，副行由 [copy.js](site/copy.js) 中的 `legend` 设置。改字后刷新即可查看，运行 `npm run views -- --opening` 更新第二幕的静态图。
 
 两束长丝从高低两侧环绕整把孔明锁，随锁身悬浮和转动。[丝束路径](site/courses.js) 以锁心为基准，给各方向的榫件留出抽插空间。切换项目、调整视角和拉近详情时，长丝始终围绕锁身，光点沿各自的丝线流动。
 
