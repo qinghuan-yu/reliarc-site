@@ -28,7 +28,7 @@ export const notes=[
 
 export const screens=[
   {slug:'',label:'开篇',title:draft.title,cue:draft.hint},
-  {slug:'veins',label:'刻字',inscription:'RELIARC'},
+  {slug:'veins',label:'刻字',inscription:'RELIARC',legend:draft.legend},
   {slug:'lock',label:'悬锁',title:draft.signature,copy:draft.profile,cue:draft.hint},
   ...works.map(({slug,name,label,kicker,copy})=>({
     slug,title:name,label,kicker,copy,cue:draft.hint

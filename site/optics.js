@@ -36,6 +36,8 @@ export function mirrorEye(eye,mirror,floorY){
 export const localPoint = (pose,half) => apply(V(-half),pose);
 // Match the typography's top/bottom composition at the same breakpoint.
 export const inPortrait = aspect => Number(aspect<=1.2);
+// Give the raised maker's mark some breathing room on tall phone screens.
+const inscriptionDepth=aspect=>1.86*(1+.48*inPortrait(aspect))*Math.max(1,.431/aspect);
 // Length, extension beyond the front face, and mouth position are shared
 // with the mechanical layout so the camera tracks the correct metal face.
 export {mouth};
@@ -52,7 +54,7 @@ export function getFrames(aspect,groove,inspect=false) {
     cameras.push(cameraAt(anchor,turn(yaw,pitch,roll),depth,x,y,aspect,fov));
   }
   cameras.push({p:V(3.94,1.16,5.52),q:turn(1.983,-.64,-.035),aspect,fov:42});
-  at(groove,.71,-.425,.063-.23*m,1.86*(1+.48*m),.51,.49,38);
+  at(groove,.71,-.425,.063-.23*m,inscriptionDepth(aspect),.51,.49,38);
   const lockDepth=m?14.32*Math.max(1+.46*square,.963/aspect):14.58*Math.max(1,1.56/aspect);
   at(V(),...lockAngles,lockDepth,m?.5:.696,m?.594+.044*square:.59,57);
   for(const s of shots){
@@ -154,7 +156,7 @@ function rail(frames,t) {
     return {p,q,aspect,fov};
   }
   if(i===1){
-    const near=ray(.51,.49,aspect,a.fov).multiplyScalar(1.86*(1+.48*inPortrait(aspect)));
+    const near=ray(.51,.49,aspect,a.fov).multiplyScalar(inscriptionDepth(aspect));
     const pivot=apply(near,a);
     const far=V().sub(b.p).applyQuaternion(b.q.clone().invert());
     const pull=smooth(.21,1,f);

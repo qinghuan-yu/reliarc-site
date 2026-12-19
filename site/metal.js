@@ -1,36 +1,6 @@
-import { ShaderMaterial,BufferGeometry,Float32BufferAttribute,MathUtils,Vector3,CanvasTexture } from './lib/three.module.min.js';
+import { ShaderMaterial,BufferGeometry,Float32BufferAttribute,MathUtils,Vector3 } from './lib/three.module.min.js';
 import {skylight,probeLevels} from './skylight.js';
-
-// Cut the maker's name once, using the same type as the masthead. The
-// three channels store the gold face, the dark shoulder and the lower lip.
-// They filter together so the lettering recedes with the grain of the key.
-export async function makeInscription(name){
-  const font='700 114px Garamond, serif';
-  try{await document.fonts.load(font,name);}catch{/* Use the local serif if the font is offline. */}
-  const tile=document.createElement('canvas');
-  tile.width=1024;tile.height=128;
-  const ctx=tile.getContext('2d');
-  ctx.fillRect(0,0,tile.width,tile.height);
-  ctx.font=font;
-  const letters=Array.from(name);
-  const widths=letters.map(ch=>ctx.measureText(ch).width);
-  const space=(tile.width-48-widths.reduce((sum,w)=>sum+w,0))/(letters.length-1);
-  const y=(tile.height+ctx.measureText('L').actualBoundingBoxAscent)*.5;
-  ctx.globalCompositeOperation='lighter';
-  ctx.lineJoin='round';
-  for(const [channel,dx,dy,edge] of [['#f00',0,0,0],['#0f0',-.8,-1.4,4],['#00f',1.4,2.6,3.2]]){
-    ctx.fillStyle=ctx.strokeStyle=channel;
-    let x=24+dx;
-    for(const [i,ch] of letters.entries()){
-      ctx.fillText(ch,x,y+dy);
-      if(edge){ctx.lineWidth=edge;ctx.strokeText(ch,x,y+dy);}
-      x+=widths[i]+space;
-    }
-  }
-  const plate=new CanvasTexture(tile);
-  plate.anisotropy=4;
-  return plate;
-}
+import {inscriptionUV} from './inscription.js';
 
 // Keep the input spline on the surface of the first carved channel.
 export const grooveAt = x=>MathUtils.lerp(
@@ -211,20 +181,18 @@ uniform vec2 uPixels;
 
 float sq(float v){return v*v;}
 float sat(float v){return clamp(v,0.,1.);}
-vec3 inscription(vec3 c,float shine){
-  if(uStyle<3.5)return c;
-  vec2 uv=(P.xy-vec2(2.82,.307))/vec2(.96,.12)+.5;
-  vec2 dx=dFdx(uv),dy=dFdy(uv);
-  if(localN.z<.99||any(greaterThan(abs(uv-.5),vec2(.5))))return c;
-  vec3 die=textureGrad(uInscription,uv,dx,dy).rgb;
-  float shoulder=max(0.,die.g-die.r),lip=max(0.,die.b-die.g);
-  // A narrow return from the upper window crosses the polished lettering.
-  float gleam=exp(-sq((P.x+.41*P.y+.154*normalize(localEye).x-2.97)*9.));
-  vec3 gold=vec3(.91,.702,.398)*(.54+.23*shine+.67*c.r+.082*uv.y);
-  gold+=vec3(.154,.149,.105)*gleam;
-  c*=1.-.83*shoulder;
-  c+=vec3(.523,.396,.236)*lip;
-  return mix(c,gold,die.r);
+${inscriptionUV}
+vec3 letterShadow(vec3 c){
+  if(uStyle<3.5||localN.z<.99)return c;
+  vec2 uv=dieUV(P.xy);
+  if(any(greaterThan(abs(uv-.5),vec2(.5))))return c;
+  // The ceiling light rakes down the bronze from the left. Sample the
+  // caster at progressively wider penumbras, in the same local frame.
+  vec2 slope=vec2(.006,.04)*mix(.47,1.,smoothstep(.27,.286,P.y));
+  float contact=textureLod(uInscription,uv,3.18).r;
+  float soft=textureLod(uInscription,uv-slope*.5,3.65).r;
+  float shade=textureLod(uInscription,uv-slope,3.98).r;
+  return c*(1.-min(.94,.76*contact+.51*soft+.73*shade));
 }
 float hash(vec2 p){
   vec3 t=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -644,7 +612,7 @@ void main(){
   float close=1.-smoothstep(1.02,1.51,uStep);
   float sharp=step(3.5,uStyle)*close;
   c=mix(c,vec3(.029,.019,.014)+vec3(.041,.027,.015)*rim,close-sharp);
-  c=inscription(c,gloss);
+  c=letterShadow(c);
   c=mix(c,uInk.rgb,sharp>.5?1.-smoothstep(.43-.04*P.x,.94-.04*P.x,uStep):uInk.w);
   gl_FragColor=vec4(c,1.-step(.00001,uChosen)-sharp);
 }
@@ -972,7 +940,7 @@ void main() {
     c=mix(c,indirect,close-inFocus);
   }
   // Alpha tags the sharp object for the optical pass. All solids write depth.
-  c=inscription(c,broad);
+  c=letterShadow(c);
   c=mix(c,uInk.rgb,inFocus>.5?1.-smoothstep(.43-.04*P.x,.94-.04*P.x,uStep):uInk.w);
   gl_FragColor=vec4(max(c,vec3(.001)),1.-step(.00001,uChosen)-inFocus);
 }

@@ -4,6 +4,7 @@ import {V,Q,apply,socketPose,arrange,inPortrait,hallLayout,smooth,fade,displayTi
 import {PANORAMA,FIRST_KEY,shots} from './content.js';
 import {sockets,mouth} from './slots.js';
 import {createFinish,grooveAt,wireRelief,inlayFinish} from './metal.js';
+import {letterFinish} from './inscription.js';
 
 const half=.469, bevel=.022;
 const quarter=Math.PI/2;
@@ -104,7 +105,7 @@ function plank(length,cuts,bore,jade) {
 }
 
 const twists=[2.39,.67,2.47,-1.08,.3,-.57,-.58,2.96,.6,.49,2.88,2.69,.42,2.3,.71,-.5];
-export function makeLock(uniforms) {
+export function makeLock(uniforms,letters) {
   const group=new T.Group();
   const common={stud:collar(.15,0,.056,.009), plate:collar(.171,0,.012,.003),
     seal:collar(.451,0,.046,.008),jadeRing:collar(half,.197,.357,.012),
@@ -130,7 +131,10 @@ export function makeLock(uniforms) {
       add(part,common.plate,mat.inside,face+side*.003);
       add(part,common.stud,mat.gold,face+side*.009);
     };
-    if(b.tag==='x22')add(part,wireRelief(half),inlayFinish(uniforms,mat.vars.uChosen));
+    if(b.tag==='x22'){
+      add(part,wireRelief(half),inlayFinish(uniforms,mat.vars.uChosen));
+      if(letters)add(part,letters,letterFinish(uniforms,mat.vars.uChosen),0,0,half);
+    }
     if(bore) {
       add(part,common.jadeRing,mat.ring,head+.172);
       add(part,common.lip,mat.gold,head-.001);

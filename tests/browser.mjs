@@ -400,8 +400,38 @@ async function checkEntry(){
   assert.ok(change<.6,'The hall layer must not flash over the ink ('+change+')');
   await p.evaluate(()=>shanhe.freeze(1));
   assert.ok((await p.locator('#journey').getAttribute('aria-label')).endsWith('RELIARC'));
+  const relief=await p.evaluate(async()=>{
+    const {makeInscription}=await import('/inscription.js');
+    const {screens}=await import('/content.js');
+    const {wireAt}=await import('/metal.js');
+    const {makeLock}=await import('/joinery.js');
+    const {project,getFrames,apply,V}=await import('/optics.js');
+    const {geometry,shadow}=await makeInscription(screens[1]);
+    const {macro,groove}=makeLock({},geometry);
+    const mesh=macro.part.children.find(m=>m.geometry===geometry);
+    const {position,normal}=geometry.attributes;
+    const tops=[new Set(),new Set()];
+    let margin=1,gap=1;
+    const frames=[1/3,.392,.462,.69,1,1.201,16/9,32/9].map(a=>getFrames(a,groove)[1]);
+    for(let i=0;i<position.count;i++){
+      const v=V().fromBufferAttribute(position,i).add(mesh.position);
+      if(normal.getZ(i)>.99999)tops[+(v.y>.27)].add(v.z);
+      gap=Math.min(gap,v.y-wireAt(v.x,1));
+      const pt=apply(v,macro);
+      for(const f of frames){
+        const {x,y}=project(f,pt);
+        margin=Math.min(margin,x,y,1-x,1-y);
+      }
+    }
+    geometry.dispose();shadow.dispose();
+    return {legend:screens[1].legend,margin,gap,tops:tops.map(set=>[...set])};
+  });
+  assert.equal(await p.locator('#journey').getAttribute('aria-description'),relief.legend);
+  assert.ok(relief.margin>.035&&relief.gap>.03,JSON.stringify(relief));
+  const [sub,main]=relief.tops;
+  assert.ok(sub.length===1&&main.length===1&&main[0]>sub[0]&&sub[0]>.469,JSON.stringify(relief.tops));
   await p.close();
-  console.log('OK  delayed texture, two advancing banks of silk, continuous dark ground and engraved name');
+  console.log('OK  opening silk, continuous dark ground, two levels of raised type clear of the wire');
 }
 
 async function checkSilk(){

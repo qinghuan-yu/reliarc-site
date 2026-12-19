@@ -1,7 +1,7 @@
 import * as T from './lib/three.module.min.js';
 import {V,lensAt,mirrorEye,carriageAt,roomScale,getFrames,focusCamera,project,inPortrait,tangent,smooth,fade,localPoint,orbitView,focusAt} from './optics.js';
 import {makeLock} from './joinery.js';
-import {makeInscription} from './metal.js';
+import {makeInscription} from './inscription.js';
 import {makeRig} from './rig.js';
 import {sunSlope} from './skylight.js';
 import {makeSilk} from './filaments.js';
@@ -182,16 +182,17 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   }
   const surfaces=Promise.all([
     ...['bronze','jade','bounce'].map(name=>load(name,onReady)),
-    makeInscription(screens[1].inscription)
+    makeInscription(screens[1])
   ]);
   startWeave?.(showWeave,slow);
-  [u.uBronze.value,u.uJade.value,u.uBounce.value,u.uInscription.value]=await surfaces;
+  const [bronze,jade,bounce,letters]=await surfaces;
+  u.uBronze.value=bronze;u.uJade.value=jade;u.uBounce.value=bounce;u.uInscription.value=letters.shadow;
   const detail=slow?1:Math.min(renderer.capabilities.getMaxAnisotropy()||1,small?4:8);
   u.uBronze.value.anisotropy=u.uJade.value.anisotropy=detail;
   await breathe();
   const hall=makeAtrium(u,small,slow);onReady?.();
   await breathe();
-  const lock=makeLock(u),silk=makeSilk(u,lock,small,opening);onReady?.();
+  const lock=makeLock(u,letters.geometry),silk=makeSilk(u,lock,small,opening);onReady?.();
   const rig=makeRig(u,lock);
   fibres.add(silk.fine);
   world.add(lock.group,silk.group,rig,hall.group);

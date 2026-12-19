@@ -199,6 +199,8 @@ function showFrame(n){
   main.dataset.view=n===PANORAMA?'panorama':n>=FOCUS?'focus':isKey(n)?'key':n===2?'lock':'night';
   main.dataset.side=screens[n].side??'';
   main.setAttribute('aria-label',frameName(n));
+  if(screens[n].legend)main.setAttribute('aria-description',screens[n].legend);
+  else main.removeAttribute('aria-description');
   $$('.verse').forEach(e=>{e.hidden=+e.dataset.verse!==n;});
   if(!travel.tween)selectTick(n);
   $('#next').hidden=n>=PANORAMA;
