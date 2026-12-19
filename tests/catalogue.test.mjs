@@ -88,37 +88,24 @@ test('All overview and detail lenses see the correct tip, including while moving
   }
 });
 
-test('Every project has a full turn of silk around the exposed timber in both lenses',()=>{
-  const p=V();
+test('All project and detail views keep the same silk around the entire lock',()=>{
   for(const [aspect,n] of [[16/9,232],[.46,144]]){
     const courses=makeCourses(lock,n),frames=getFrames(aspect,lock.groove);
-    const {data}=courses.guide.image;
-    lock.layout(frames);courses.layout(frames);
+    const {data,width}=courses.guide.image;
+    lock.layout(frames);courses.layout();
+    let rest;
     for(const b of lock.keys)for(const inspect of [0,.5,1]){
       const t=FIRST_KEY+b.key;
       lock.pose(t,b.id,0,-1,1.6,0,1,null,inspect);
       courses.pose(t-PANORAMA+1,carriageAt(t,aspect),roomScale(aspect));
-      const inverse=b.pose.q.clone().invert();
-      // Read the same path the vertex shader sees, in shaft coordinates.
-      // Do not count a distant loop that merely crosses it in projection.
-      const wraps=[0,n+1].some(start=>{
-        let previous,turn=0,min=1,max=-1;
-        for(let j=start;j<=start+n;j++){
-          p.fromArray(data,4*j).sub(b.pose.p).applyQuaternion(inverse);
-          const x=p.x/b.long,r=Math.hypot(p.y,p.z);
-          if(Math.abs(x)>.47||r>2.27)continue;
-          assert.ok(r>.82,b.tag);
-          min=Math.min(min,x);max=Math.max(max,x);
-          const angle=Math.atan2(p.z,p.y);
-          if(previous!==undefined){
-            const delta=angle-previous;
-            turn+=Math.atan2(Math.sin(delta),Math.cos(delta));
-          }
-          previous=angle;
-        }
-        return max-min>.77&&Math.abs(turn)>2*Math.PI;
-      });
-      assert.ok(wraps,b.tag+' / '+aspect+' / '+inspect);
+      // The eye and the drawer move, but neither can drag a long loop.
+      rest??=data.slice();
+      assert.deepEqual(data,rest,b.tag+' / '+aspect+' / '+inspect);
+      const inverse=b.pose.q.clone().invert(),p=V();
+      for(let j=0;j<width;j++){
+        p.fromArray(data,4*j).sub(b.pose.p).applyQuaternion(inverse);
+        assert.ok(Math.max(Math.abs(p.x)-b.long*.5,Math.abs(p.y)-.469,Math.abs(p.z)-.469)>.12,b.tag);
+      }
     }
     courses.guide.dispose();
   }

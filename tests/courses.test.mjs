@@ -10,7 +10,7 @@ const lock=makeLock({}),last=PANORAMA-1;
 function setup(aspect,n){
   const frames=getFrames(aspect,lock.groove),scale=roomScale(aspect);
   const courses=makeCourses(lock,n);
-  lock.layout(frames);courses.layout(frames);
+  lock.layout(frames);courses.layout();
   const {data,width}=courses.guide.image;
   const point=(i,out=V())=>out.fromArray(data,4*i);
   function sample(t,path,drag=0){
@@ -34,21 +34,45 @@ test('Both suspended loops turn with the lock, even before any project is select
   local().forEach((v,i)=>assert.ok(v.distanceTo(before[i])<2e-6));
 });
 
-test('Redirecting a long jump preserves the exact moving loops, independent of chapter number',()=>{
+test('The two long arcs surround the lock on every side, above the plinth',()=>{
+  const n=232,{sample,point}=setup(16/9,n);
+  sample(FIRST_KEY);
+  const bearings=new Set(),sectors=36;
+  for(const start of [0,n+1]){
+    const arc=new Set();
+    for(let j=0;j<=n;j++){
+      const {x,y,z}=point(start+j).sub(lock.carrier.p);
+      // The upper sweep can pass over the top corner in plan view.
+      // Check three-dimensional clearance as well as horizontal coverage.
+      assert.ok(Math.hypot(x,y,z)>5.55&&Math.abs(y)<6);
+      if(j<n*.08||j>n*.92)continue;
+      const sector=Math.floor((Math.atan2(z,x)+Math.PI)*sectors/(2*Math.PI))%sectors;
+      arc.add(sector);bearings.add(sector);
+    }
+    assert.ok(arc.size>sectors/2);
+  }
+  assert.equal(bearings.size,sectors);
+});
+
+test('Retargeting during a long orbit keeps the silk on the lock',()=>{
   const {sample,data}=setup(16/9,232);
   const route=new Travel(FIRST_KEY);
-  const read=()=>{sample(route.step,route.orbit);return data.slice();};
-  for(const [to,dt] of [[last,640],[FIRST_KEY+1,455],[last,1312],[PANORAMA,895],[FIRST_KEY,311]]){
-    const before=read();
-    route.aim(to);
-    assert.deepEqual(read(),before);
-    route.tick(dt);
-    assert.notDeepEqual(read(),before);
-  }
-  route.tick(12000);
-  const end=read();
   sample(FIRST_KEY);
-  assert.deepEqual(data,end);
+  const before=data.slice();
+  for(const [to,dt] of [[last,640],[FIRST_KEY+1,455],[last,1312],[FIRST_KEY,311],[last,9000]]){
+    route.aim(to);
+    route.tick(dt);
+    sample(route.step,route.orbit);
+    assert.deepEqual(data,before);
+  }
+  route.aim(PANORAMA);
+  route.tick(1300);
+  sample(route.step,route.orbit);
+  assert.notDeepEqual(data,before);
+  route.aim(last);
+  route.tick(9000);
+  sample(route.step,route.orbit);
+  assert.deepEqual(data,before);
 });
 
 test('The release clears solid timber, runs in reverse and lands in the two floor grooves',()=>{

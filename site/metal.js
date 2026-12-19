@@ -200,8 +200,6 @@ uniform mat3 uView;
 uniform vec3 uOrigin,uKeyDir;
 uniform vec3 uThreadStart,uThreadEnd;
 uniform float uThreadPower;
-uniform vec4 uLoop[5];
-uniform float uLoopPower;
 uniform mat4 uLight;
 uniform vec2 uShadowSpan;
 uniform float uFlightStart,uAspect,uFocal;
@@ -929,24 +927,6 @@ void main() {
       c+=vec3(.112,.081,.059)*capLight*face*(.54+.83*wood.z);
     }
   }
-  // A soft, moving return from the silk on the nearest part of the shaft.
-  // Each interval shares the thread's position and travelling highlight.
-  if(uLoopPower>.001&&uStyle>=0.){
-    float warm=0.;
-    for(int i=0;i<4;i++){
-      vec3 segment=uLoop[i+1].xyz-uLoop[i].xyz;
-      float t=sat(dot(W-uLoop[i].xyz,segment)/max(.001,dot(segment,segment)));
-      vec4 source=mix(uLoop[i],uLoop[i+1],t);
-      vec3 delta=source.xyz-W;
-      float d2=dot(delta,delta);
-      vec3 dir=delta*inversesqrt(.0001+d2);
-      float diffuse=sat(.12+.88*dot(Nw,dir));
-      float shine=pow(sat(dot(rw,dir)),16.);
-      float light=.83+.17*cos(47.*source.w-1.54*uTime+.71);
-      warm=max(warm,light*diffuse*(.31+.55*shine+.14*rim)/(1.+3.84*d2));
-    }
-    c+=vec3(1.,.708,.311)*warm*uLoopPower*ao*(.69+.41*wood.z);
-  }
   // Pale, raking light on the exposed shoulders. The lower tiers see
   // mostly the dark gallery as the carriage rises through the shaft.
   float shaftLight=smoothstep(15.,24.7,site.y)*(1.-uNight);
@@ -1002,7 +982,6 @@ export function createFinish(shared,b,cuts) {
   const vars={
     uCuts:{value:Array.from({length:3},(_,i)=>new Vector3(...(cuts[i]||[0,0,0])))},
     uFlight:{value:0},uHover:{value:0},uChosen:{value:0},
-    uLoop:{value:new Float32Array(20)},uLoopPower:{value:0},
     uSeed:{value:(b.id+1)*.391}
   };
   const finish=(key,style=-1,length=b.long)=>new ShaderMaterial({

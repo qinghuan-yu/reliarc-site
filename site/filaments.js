@@ -40,8 +40,8 @@ void main(){
   float t=thread.x, kind=thread.z, seed=thread.w;
   vec3 centre=position, along=tangent3;
   #ifdef STREAM
-  // The centreline and cross-section travel together from the tenon to
-  // the floor. Position.xy are offsets across the bundle, z is the knot.
+  // Carry the whole cross-section from the suspended lock to the floor.
+  // Position.xy are offsets across the bundle, z is the knot.
   int knotIndex=int(position.z);
   vec4 path=texelFetch(uGuide,ivec2(knotIndex,0),0);
   vec4 guide=texelFetch(uGuide,ivec2(knotIndex,1),0);
@@ -398,7 +398,7 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
   });
   let tails=[],halo;
   function layout(frames) {
-    courses.layout(frames);
+    courses.layout();
     for(const obj of [halo,...tails.map(t=>t.thread)].filter(Boolean)){
       group.remove(obj);obj.geometry.dispose();obj.material.dispose();
     }
@@ -422,9 +422,6 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
     for(let i=0;i<cords.length;i++){
       const b=lock.keys[i],c=cords[i];
       const span=b.pull-b.long+b.head+b.socket;
-      const {uLoop,uLoopPower}=b.mat.vars;
-      uLoopPower.value=smooth(.15,b.gap,span)*(1-smooth(0,.157,flight));
-      if(uLoopPower.value)courses.illuminate(i,uLoop.value);
       const power=smooth(-.09,.19,span)*(1-smooth(.024,.153,flight));
       c.level(power);
       if(c.visible){
