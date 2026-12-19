@@ -17,7 +17,6 @@ async function load(name,onReady){
   const tex=await sampler.loadAsync('/art/'+name+'.webp');
   if(name==='bronze'||name==='jade'){
     tex.wrapS=tex.wrapT=T.MirroredRepeatWrapping;
-    tex.anisotropy=4;
   }else if(name==='bounce'){
     // UV charts have independent gutters. The shader reads level zero
     // only. Avoid allocating another 12 MiB for the unused mip chain.
@@ -76,7 +75,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   renderer.autoClear=true;
   const camera=new T.PerspectiveCamera(38,1,.052,1100);
   const reflectedEye=new T.PerspectiveCamera();
-  const world=new T.Scene(),screen=new T.Scene();
+  const world=new T.Scene(),screen=new T.Scene(),fibres=new T.Scene();
   const flat=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const light=new T.OrthographicCamera(-9,9,9,-9,.1,47);
   const occluders=new T.WebGLRenderTarget(1024,1024,{
@@ -113,6 +112,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const samples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
     if(samples?.includes(4))target.texture.type=T.HalfFloatType;
   }
+  if(!small)occluders.setSize(2048,2048);
   if(slow){
     occluders.setSize(512,512);
     renderer.setOpaqueSort((a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||a.z-b.z||a.id-b.id);
@@ -139,7 +139,10 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   const ink=new T.Color().setRGB(u.uInk.value.x,u.uInk.value.y,u.uInk.value.z);
   const caster=new T.Raycaster();
   let frames,detailFrames,frame,aspect=0,width=0,height=0,shadowStamp='',movingOnCPU=false;
-  let pixelBudget=small?(slow?432000:1390000):2400000;
+  // Keep the display's pixel grid through QHD without allocating a full
+  // 4K multisampled half-float target on every high-density screen.
+  const maxEdge=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  let pixelBudget=small?(slow?432000:1740000):4194304;
   function expose(eye,prime=false){
     // The colour buffer is premultiplied. Opaque ink here must match the
     // unlit hall when it first comes into the camera's layer mask.
@@ -148,6 +151,11 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     renderer.setRenderTarget(target);renderer.render(world,eye);
     renderer.setRenderTarget(plate);
     renderer.render(screen,flat);
+    if(eye===camera&&silk.fine.visible){
+      renderer.autoClear=false;
+      renderer.render(fibres,eye);
+      renderer.autoClear=true;
+    }
     renderer.setRenderTarget(null);
     if(!prime)renderer.render(finish,flat);
   }
@@ -178,12 +186,14 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   ]);
   startWeave?.(showWeave,slow);
   [u.uBronze.value,u.uJade.value,u.uBounce.value,u.uInscription.value]=await surfaces;
-  if(slow)u.uBronze.value.anisotropy=u.uJade.value.anisotropy=1;
+  const detail=slow?1:Math.min(renderer.capabilities.getMaxAnisotropy()||1,small?4:8);
+  u.uBronze.value.anisotropy=u.uJade.value.anisotropy=detail;
   await breathe();
   const hall=makeAtrium(u,small,slow);onReady?.();
   await breathe();
   const lock=makeLock(u),silk=makeSilk(u,lock,small,opening);onReady?.();
   const rig=makeRig(u,lock);
+  fibres.add(silk.fine);
   world.add(lock.group,silk.group,rig,hall.group);
   const mirrorLock=floorImage&&reflectionProxy(lock.beams);
   if(mirrorLock){
@@ -191,8 +201,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     hall.shell.layers.enable(1);
     mirrorLock.layers.set(1);
     silk.reflection.layers.set(1);
-    hall.group.add(silk.reflection);
-    world.add(mirrorLock);
+    world.add(mirrorLock,silk.reflection);
   }
   if(slow){
     world.traverse(o=>{if(o.material?.isShaderMaterial)o.material.defines.SOFTWARE=1;});
@@ -201,8 +210,9 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     lock.group.traverse(o=>{if(o.material?.isShaderMaterial)o.material.defines.COMPACT=1;});
   }
   function sizeTarget(w,h,scale){
-    const dpi=Math.min(devicePixelRatio||1,2,Math.sqrt(pixelBudget/(w*h)))*scale;
-    const rw=Math.round(w*dpi),rh=Math.round(h*dpi);
+    const dpi=Math.min(devicePixelRatio||1,2.25,Math.sqrt(pixelBudget/(w*h)),
+      maxEdge/Math.max(w,h))*scale;
+    const rw=Math.max(1,Math.round(w*dpi)),rh=Math.max(1,Math.round(h*dpi));
     if(width!==rw||height!==rh){
       width=rw;height=rh;
       renderer.setSize(rw,rh,false);
@@ -384,8 +394,9 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
   const shadowReady=renderer.compileAsync(shadowScene,light);
   renderer.setRenderTarget(plate);
   const screenReady=renderer.compileAsync(screen,flat);
+  const fibresReady=renderer.compileAsync(fibres,camera);
   renderer.setRenderTarget(null);
-  await Promise.all([sceneReady,shadowReady,screenReady,renderer.compileAsync(finish,flat)]);
+  await Promise.all([sceneReady,shadowReady,screenReady,fibresReady,renderer.compileAsync(finish,flat)]);
   onReady?.();await breathe();
   hall.reflect(renderer);
   // On some drivers an actual draw is needed to finish the pipeline.

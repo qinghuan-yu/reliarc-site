@@ -200,6 +200,8 @@ uniform mat3 uView;
 uniform vec3 uOrigin,uKeyDir;
 uniform vec3 uThreadStart,uThreadEnd;
 uniform float uThreadPower;
+uniform vec4 uLoop[5];
+uniform float uLoopPower;
 uniform mat4 uLight;
 uniform vec2 uShadowSpan;
 uniform float uFlightStart,uAspect,uFocal;
@@ -255,14 +257,14 @@ float shadow(vec3 n){
   float delta=0.,hits=0.;
   vec2 probe=vec2(.647,.387);
   for(int i=0;i<probes;i++){
-    vec2 offset=probe*(pitch*(1.+float(i)*7.32/float(probes-1)));
+    vec2 offset=probe*(pitch+float(i)*(7.32/1024.)/float(probes-1));
     float d=uv.z+dot(offset,plane)-textureLod(uShadow,uv.xy+offset,0.).r;
     float hit=smoothstep(bias,2.*bias,d);
     delta+=d*hit;
     hits+=hit;
     probe=mat2(-.73737,.67549,-.67549,-.73737)*probe;
   }
-  float penumbra=clamp(delta*.057/(scale*max(hits,1.)),pitch*1.49,pitch*10.5);
+  float penumbra=clamp(delta*.057/(scale*max(hits,1.)),pitch*1.49,10.5/1024.);
   float angle=.9*hash(floor(gl_FragCoord.xy));
   vec2 dir=vec2(cos(angle),sin(angle));
   float s=0.;
@@ -818,7 +820,7 @@ void main() {
     vec2 coreUV=vec2(centre.x*.186+.22*centre.z,centre.y*.217-.151*centre.z)+uSeed;
     vec2 outerUV=vec2(vein.x*.314-.227*vein.z,vein.y*.381+.296*vein.z)+uSeed*.677;
     vec3 inner=texture2D(uJade,coreUV,2.36).rgb;
-    vec3 jade=texture2D(uJade,outerUV,.75).rgb;
+    vec3 jade=texture2D(uJade,outerUV).rgb;
     float cloud=sat(.52+(inner.g-.615)*2.39+(jade.g-.619)*1.09);
     float silk=smoothstep(.218,.491,jade.b);
     float through=exp(-thickness(toLight)*(2.78-1.26*cloud));
@@ -927,6 +929,24 @@ void main() {
       c+=vec3(.112,.081,.059)*capLight*face*(.54+.83*wood.z);
     }
   }
+  // A soft, moving return from the silk on the nearest part of the shaft.
+  // Each interval shares the thread's position and travelling highlight.
+  if(uLoopPower>.001&&uStyle>=0.){
+    float warm=0.;
+    for(int i=0;i<4;i++){
+      vec3 segment=uLoop[i+1].xyz-uLoop[i].xyz;
+      float t=sat(dot(W-uLoop[i].xyz,segment)/max(.001,dot(segment,segment)));
+      vec4 source=mix(uLoop[i],uLoop[i+1],t);
+      vec3 delta=source.xyz-W;
+      float d2=dot(delta,delta);
+      vec3 dir=delta*inversesqrt(.0001+d2);
+      float diffuse=sat(.12+.88*dot(Nw,dir));
+      float shine=pow(sat(dot(rw,dir)),16.);
+      float light=.83+.17*cos(47.*source.w-1.54*uTime+.71);
+      warm=max(warm,light*diffuse*(.31+.55*shine+.14*rim)/(1.+3.84*d2));
+    }
+    c+=vec3(1.,.708,.311)*warm*uLoopPower*ao*(.69+.41*wood.z);
+  }
   // Pale, raking light on the exposed shoulders. The lower tiers see
   // mostly the dark gallery as the carriage rises through the shaft.
   float shaftLight=smoothstep(15.,24.7,site.y)*(1.-uNight);
@@ -982,6 +1002,7 @@ export function createFinish(shared,b,cuts) {
   const vars={
     uCuts:{value:Array.from({length:3},(_,i)=>new Vector3(...(cuts[i]||[0,0,0])))},
     uFlight:{value:0},uHover:{value:0},uChosen:{value:0},
+    uLoop:{value:new Float32Array(20)},uLoopPower:{value:0},
     uSeed:{value:(b.id+1)*.391}
   };
   const finish=(key,style=-1,length=b.long)=>new ShaderMaterial({

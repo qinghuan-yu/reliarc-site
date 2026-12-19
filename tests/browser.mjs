@@ -274,6 +274,39 @@ async function checkWorks(){
   console.log('OK ',works.length,'in-scene detail views, project links, deep links and legacy URLs');
 }
 
+async function checkResolution(){
+  for(const touch of [false,true]){
+    const [w,h]=touch?[390,844]:[2260,1319];
+    const p=await page(w,h,{hasTouch:touch,isMobile:touch,deviceScaleFactor:touch?3:1,reducedMotion:'reduce'});
+    await enter(p,chapterPath(FIRST_KEY+1));
+    const probe=()=>p.evaluate(()=>{
+      const gl=document.querySelector('#stage').getContext('webgl2');
+      const debug=gl.getExtension('WEBGL_debug_renderer_info');
+      const cpu=debug&&/swiftshader|llvmpipe|basic render/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+      return {w:gl.drawingBufferWidth,h:gl.drawingBufferHeight,cpu,error:gl.getError()};
+    });
+    const initial=await probe();
+    assert.equal(initial.error,0);
+    if(initial.cpu){
+      assert.ok(initial.w*initial.h<=435000);
+    }else if(touch){
+      assert.ok(initial.w>=w*2&&initial.h>=h*2&&initial.w*initial.h<1742000);
+    }else{
+      assert.deepEqual([initial.w,initial.h],[w,h]);
+      for(const [width,height] of [[2560,1440],[3200,1800]]){
+        await p.setViewportSize({width,height});
+        await p.waitForFunction(prev=>document.querySelector('#stage').width>prev,width===2560?w:2560);
+        const frame=await probe();
+        assert.equal(frame.error,0);
+        if(width===2560)assert.deepEqual([frame.w,frame.h],[width,height]);
+        else assert.ok(frame.w>2560&&frame.w*frame.h<=4197000);
+      }
+    }
+    await p.close();
+  }
+  console.log('OK  desktop pixel grid, large viewport cap and high-density touch budget');
+}
+
 async function checkTouch(){
   const p=await page(390,844,{hasTouch:true,isMobile:true,deviceScaleFactor:2});
   await enter(p,chapterPath(PANORAMA-1));
@@ -608,7 +641,7 @@ async function checkSoftware(){
 }
 
 try{
-  const suite=software?{software:checkSoftware}:{entry:checkEntry,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,touch:checkTouch,silk:checkSilk,fallback:checkFallback,catalogue:checkCatalogue};
+  const suite=software?{software:checkSoftware}:{entry:checkEntry,resolution:checkResolution,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,touch:checkTouch,silk:checkSilk,fallback:checkFallback,catalogue:checkCatalogue};
   for(const [name,check] of Object.entries(suite)){
     if(process.argv[2]&&name!==process.argv[2])continue;
     await check();

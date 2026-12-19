@@ -122,10 +122,15 @@ vec2 air(vec3 ray,float depth){
   float a=1.-exp(-stride*(sum+overhead));
   return vec2(a*(1.-uNight)*(.691+.309*smoothstep(-.64,.47,dir.y)),smoothstep(.041,.68,(overhead+.37*sum)*stride));
 }
-// Gather around the thin-lens circle of confusion in a single perspective
-// exposure. Reject taps on a nearer, sharper surface to protect the outline.
+// Hold focus along the projecting tenon without sharpening the far galleries.
+// Use the same circle of confusion for the centre and its occluding neighbours.
+float blurRadius(float d,float joint){
+  float distanceRatio=abs(1.-uPlane/max(.2,d));
+  return uAperture*uPixels.y*distanceRatio*mix(1.,smoothstep(.085,.475,distanceRatio),joint);
+}
 vec3 defocus(float d,vec3 original,float strength){
-  float radius=min(12.,uAperture*uPixels.y*abs(1.-uPlane/max(.2,d)))*strength;
+  float joint=smoothstep(1.24,1.96,uStep)*(1.-smoothstep(uFlightStart,uFlightStart+.67,uStep));
+  float radius=min(12.,blurRadius(d,joint))*strength;
   if(radius<.38)return original;
   #ifdef SOFTWARE
   return mix(original,textureLod(uImage,coord,clamp(log2(radius+.42),0.,3.)).rgb,.79);
@@ -137,7 +142,7 @@ vec3 defocus(float d,vec3 original,float strength){
   for(int i=0;i<7;i++){
     vec2 q=coord+radius*v/uPixels;
     float z=sceneDepth(q);
-    float cover=smoothstep(.21,.84,abs(1.-uPlane/max(z,.21))*uAperture*uPixels.y);
+    float cover=smoothstep(.21,.84,blurRadius(z,joint));
     float weight=max(cover,smoothstep(d*.83,d,z));
     sum+=vec4(textureLod(uImage,q,lod).rgb,1.)*weight;
     v=mat2(.62349,.78183,-.78183,.62349)*v;
@@ -267,7 +272,7 @@ void main(){
   float curve=(density-.41)*density*(1.-density)*.432;
   vec3 paper=vec3(.004,.008,.016)*smoothstep(.22,.927,density);
   col=neutral+daylight*(split+paper+curve);
-  col+=(hash(gl_FragCoord.xy)-.5)*(.018-.005*uNight);
+  col+=(hash(gl_FragCoord.xy)-.5)*(.011+.002*uNight);
   gl_FragColor=vec4(col,1.);
 }`;
 
@@ -302,7 +307,13 @@ void main(){
   float line=smoothstep(.54,2.25,mag/span);
   vec3 average=.25*(l+r+t+b);
   float tip=smoothstep(.083,.54,abs(luma(average)-m)/span);
-  vec3 softened=mix(c,filtered,.83*line);
-  softened=mix(softened,average,(.17+.16*(1.-line))*tip);
+  // Across a fine ridge both sides are lighter (or both darker). A
+  // cross-edge average would erase it. Keep the directional smoothing
+  // on silhouettes, and limit the return of local contrast to midtones.
+  float ridge=(1.-line)*tip;
+  vec3 softened=mix(c,filtered,.78*line);
+  softened=mix(softened,average,.122*line*tip);
+  float textureWeight=(1.-smoothstep(.13,.39,span))*(.24+.12*ridge);
+  softened+=clamp(c-average,-.065,.065)*textureWeight;
   gl_FragColor=vec4(mix(c,softened,edge),1.);
 }`;

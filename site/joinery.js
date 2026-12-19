@@ -222,5 +222,5 @@ export function makeLock(uniforms) {
     const hit=hits.find(h=>h.object.parent.visible);
     return hit?.object.userData.index??-1;
   }
-  return {group,beams,keys,layout,pose,groove,macro,pick,swivel};
+  return {group,beams,keys,layout,pose,groove,macro,pick,swivel,carrier:{p:pivot,q:spin}};
 }

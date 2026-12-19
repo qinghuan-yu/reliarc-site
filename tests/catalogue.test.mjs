@@ -15,7 +15,8 @@ projects.splice(0,projects.length,...combined);
 const {shots,notes,subjects,FOCUS,PANORAMA,FIRST_KEY,chapterPath,workAt,pageFor,thumbnail}=await import('../site/content.js');
 const {Travel,stepTime,parseLocation,Inspection}=await import('../site/navigation.js');
 const {makeLock}=await import('../site/joinery.js');
-const {V,project,orbitView,openTip,localPoint,getFrames,lensAt}=await import('../site/optics.js');
+const {makeCourses}=await import('../site/courses.js');
+const {V,project,orbitView,openTip,localPoint,getFrames,lensAt,carriageAt,roomScale}=await import('../site/optics.js');
 const {Raycaster}=await import('../site/lib/three.module.min.js');
 const lock=makeLock({});
 const aspects=[1/3,.39,.46,.54,.61,.67,.81,.93,1,1.2,1.201,4/3,1.6,16/9,2.15,2.39,3.55];
@@ -84,6 +85,42 @@ test('All overview and detail lenses see the correct tip, including while moving
         }
       }
     }
+  }
+});
+
+test('Every project has a full turn of silk around the exposed timber in both lenses',()=>{
+  const p=V();
+  for(const [aspect,n] of [[16/9,232],[.46,144]]){
+    const courses=makeCourses(lock,n),frames=getFrames(aspect,lock.groove);
+    const {data}=courses.guide.image;
+    lock.layout(frames);courses.layout(frames);
+    for(const b of lock.keys)for(const inspect of [0,.5,1]){
+      const t=FIRST_KEY+b.key;
+      lock.pose(t,b.id,0,-1,1.6,0,1,null,inspect);
+      courses.pose(t-PANORAMA+1,carriageAt(t,aspect),roomScale(aspect));
+      const inverse=b.pose.q.clone().invert();
+      // Read the same path the vertex shader sees, in shaft coordinates.
+      // Do not count a distant loop that merely crosses it in projection.
+      const wraps=[0,n+1].some(start=>{
+        let previous,turn=0,min=1,max=-1;
+        for(let j=start;j<=start+n;j++){
+          p.fromArray(data,4*j).sub(b.pose.p).applyQuaternion(inverse);
+          const x=p.x/b.long,r=Math.hypot(p.y,p.z);
+          if(Math.abs(x)>.47||r>2.27)continue;
+          assert.ok(r>.82,b.tag);
+          min=Math.min(min,x);max=Math.max(max,x);
+          const angle=Math.atan2(p.z,p.y);
+          if(previous!==undefined){
+            const delta=angle-previous;
+            turn+=Math.atan2(Math.sin(delta),Math.cos(delta));
+          }
+          previous=angle;
+        }
+        return max-min>.77&&Math.abs(turn)>2*Math.PI;
+      });
+      assert.ok(wraps,b.tag+' / '+aspect+' / '+inspect);
+    }
+    courses.guide.dispose();
   }
 });
 

@@ -33,11 +33,16 @@ test('The three raised wires follow the cut without intersecting at tight turns'
 
 test('The reflected stream reuses the moving ribbons and never joins neighbouring fibres',()=>{
   const lock=makeLock({});
-  const {group,reflection}=makeSilk({},lock,false);
+  const {group,reflection,fine}=makeSilk({},lock,false);
   assert.ok(!makeSilk({},lock,true).reflection);
   const stream=group.children.find(mesh=>mesh.material===reflection.material);
   const {attributes,index}=reflection.geometry;
-  for(const key of Object.keys(attributes))assert.equal(attributes[key],stream.geometry.attributes[key]);
+  for(const key of Object.keys(attributes)){
+    assert.equal(attributes[key],stream.geometry.attributes[key]);
+    assert.equal(fine.geometry.attributes[key],attributes[key]);
+  }
+  assert.equal(fine.material.uniforms.uGuide.value,stream.material.uniforms.uGuide.value);
+  assert.ok(fine.geometry.index.count>0&&fine.geometry.index.count<stream.geometry.index.count);
   assert.ok(index.count>0&&index.count<stream.geometry.index.count*.2);
   const a=attributes.thread;
   for(let i=0;i<index.count;i+=6){
@@ -103,6 +108,15 @@ test('The warm light follows the exposed gap and leaves no glow after the silk r
     set(t-.5);assert.equal(power.value,0);
     set(t);
     const b=lock.keys[id],tail=localPoint(b.pose,-.5*b.long);
+    const {uLoopPower,uLoop}=b.mat.vars;
+    const guide=silk.fine.material.uniforms.uGuide.value.image;
+    assert.ok(silk.fine.visible&&uLoopPower.value>.999);
+    assert.ok(lock.keys.every(k=>k===b||k.mat.vars.uLoopPower.value===0));
+    const n=guide.width/2-1;
+    for(let j=0;j<uLoop.value.length;j+=4){
+      const i=Math.round(n*uLoop.value[j+3]),p=V().fromArray(uLoop.value,j);
+      assert.ok([i,i+n+1].some(m=>p.equals(V().fromArray(guide.data,4*m))));
+    }
     assert.ok(power.value>0&&power.value<=1);
     assert.ok(start.distanceTo(tail)<.05);
     assert.ok(Math.abs(start.distanceTo(end)-keyGaps[id])<.07);
@@ -110,6 +124,8 @@ test('The warm light follows the exposed gap and leaves no glow after the silk r
   }
   for(const t of [PANORAMA-.63,PANORAMA,2,1,0]){
     set(t);assert.equal(power.value,0);
+    assert.ok(lock.keys.every(k=>k.mat.vars.uLoopPower.value===0));
+    if(t===PANORAMA||t<=1)assert.equal(silk.fine.visible,false);
   }
 });
 

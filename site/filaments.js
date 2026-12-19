@@ -4,6 +4,7 @@ import {BufferGeometry,Float32BufferAttribute,Mesh,Group,ShaderMaterial,DoubleSi
 import {V,apply,worldAt,fade,smooth,inPortrait,localPoint,focusCamera,bridgeAt} from './optics.js';
 import {PANORAMA} from './content.js';
 import {makeWeave} from './weave.js';
+import {makeCourses} from './courses.js';
 
 const {lerp}=MathUtils;
 const PI=Math.PI,TAU=2*PI;
@@ -25,22 +26,41 @@ uniform vec2 uPixels;
 varying vec4 wire;
 varying float grain;
 #ifdef STREAM
-varying vec2 optics;
+varying vec3 optics;
 uniform float uFocal;
+uniform highp sampler2D uGuide;
+#ifdef SILK_FOCUS
+uniform float uPlane;
+uniform vec4 uCaption;
+uniform vec2 uGate;
+uniform float uMobile;
+#endif
 #endif
 void main(){
   float t=thread.x, kind=thread.z, seed=thread.w;
   vec3 centre=position, along=tangent3;
   #ifdef STREAM
-  // Moving ripples deform the three-dimensional centreline. Highlights and
-  // geometry travel together. Fasten both ends at the brass sill.
-  vec3 crosswise=normalize(vec3(-along.z,0.,along.x)+vec3(1.e-7));
+  // The centreline and cross-section travel together from the tenon to
+  // the floor. Position.xy are offsets across the bundle, z is the knot.
+  int knotIndex=int(position.z);
+  vec4 path=texelFetch(uGuide,ivec2(knotIndex,0),0);
+  vec4 guide=texelFetch(uGuide,ivec2(knotIndex,1),0);
+  vec4 frame=texelFetch(uGuide,ivec2(knotIndex,2),0);
+  vec3 crosswise=frame.xyz;
+  vec3 up=cross(crosswise,guide.xyz);
+  // Contract through a tight turn instead of flipping a unit normal.
+  up*=inversesqrt(.00084+dot(up,up));
+  up=mix(vec3(0.,1.,0.),up,frame.w);
   float phase=31.*t-uTime*1.06+seed*.68;
   float wave=sin(phase)+.39*sin(phase*2.13+seed*3.)+.19*cos(phase*3.29+seed*8.);
   float sweep=sin(20.*t-uTime*.67+seed*5.);
   float free=smoothstep(.01,.14,t)*(1.-smoothstep(.82,.994,t));
-  centre+=free*crosswise*(.187*wave+.11*sweep);
-  centre.y+=free*(.212*cos(phase*.72+seed*2.)+.096*cos(phase*2.4+seed*3.));
+  vec2 ripple=free*vec2(.187*wave+.11*sweep,.212*cos(phase*.72+seed*2.)+.096*cos(phase*2.4+seed*3.));
+  // Leave the tips free in the air. Only the sill gathers them to a point.
+  float spread=mix(smoothstep(0.,.21,t)*(1.-smoothstep(.72,.997,t)),1.,frame.w);
+  vec2 off=position.xy*spread+ripple;
+  centre=path.xyz+path.w*(crosswise*off.x+up*off.y);
+  along=guide.xyz+path.w*spread*(crosswise*tangent3.x+up*tangent3.y);
   #endif
   #ifdef TETHERED
   if(anchor>=0.){
@@ -65,13 +85,25 @@ void main(){
   width+=jet*(.25+.67*seed);
   width=mix(width,clamp(density*(.063+seed*.096),1.,21.),satin);
   if(kind>3.5)width=clamp(density*(.263+seed*.14),3.8,26.);
-  optics=vec2(width,jet);
+  optics=vec3(width,jet,frame.w);
   #endif
   float side=thread.y*(width+1.06);
   float offset=movement*uMotion*sin(3.14159*t)*(.35+.92*seed);
   c.xy+=normal*(side+offset)*2.*c.w/uPixels;
   wire=vec4(t,side,kind,seed);
   grain=strength;
+  #ifdef STREAM
+  grain*=guide.w*smoothstep(.6,3.,-eye.z);
+  #ifdef SILK_FOCUS
+  float coc=abs(1.-uPlane/max(.2,-eye.z));
+  vec2 uv=.5+.5*vec2(1.,-1.)*c.xy*uGate/max(.2,c.w);
+  float shade=1.-smoothstep(.14,.94,length((uv-uCaption.xy)/vec2(.42,.56)));
+  shade=mix(shade,1.-smoothstep(.22,.48,uv.y),uMobile);
+  grain*=frame.w*(1.-.85*smoothstep(.12,.74,coc))*(1.-.85*uCaption.z*shade);
+  #else
+  grain*=1.-frame.w*.48;
+  #endif
+  #endif
   gl_Position=c;
 }`;
 const fragmentShader=/*glsl*/`
@@ -80,9 +112,15 @@ varying float grain;
 uniform float uTime,uOpacity,uWidth;
 uniform vec2 uPixels;
 #ifdef STREAM
-varying vec2 optics;
+varying vec3 optics;
+#endif
+#ifdef SILK_FOCUS
+uniform highp sampler2D uDepth;
 #endif
 void main(){
+  #ifdef SILK_FOCUS
+  if(gl_FragCoord.z>texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).x)discard;
+  #endif
   float t=wire.x,k=wire.z,seed=wire.w,d=abs(wire.y);
   float a=.5+.5*cos(t*(22.+7.*seed)-uTime*1.65+seed*8.);
   float b=.5+.5*sin(t*51.+uTime*.59+seed*33.);
@@ -104,7 +142,7 @@ void main(){
     float trail=exp(-abs(x)*.94/radius-abs(d)*1.67);
     float glow=exp(-(x*x*.43+d*d)*6.8/(radius*radius));
     float light=(.26+.84*beat*beat)*(.69+.48*metal)*(core+.57*trail+.31*glow);
-    light*=smoothstep(.09,.21,t)*(1.-smoothstep(.91,1.,t));
+    light*=smoothstep(.09,.21,t)*(1.-smoothstep(.91,1.,t))*grain;
     vec3 sun=mix(vec3(.98,.987,1.),vec3(1.,.912,.684),metal*(1.-core));
     gl_FragColor=vec4(sun,clamp(light,0.,1.));
     return;
@@ -131,15 +169,21 @@ void main(){
   float current=pow(.5+.5*cos(t*47.-uTime*1.54+seed*1.42),8.);
   float sun=pow(.5+.5*cos(t*776.-uTime*24.46+seed*191.),11.)*optics.y;
   float bead=pow(.5+.5*cos(t*421.-uTime*13.13+seed*143.),9.);
-  float shine=sun*3.4+optics.y*(.51+2.3*bead);
+  float shine=(sun*3.4+optics.y*(.51+2.3*bead))*(1.-.55*optics.z);
   rgb+=vec3(1.,.854,.63)*(.14*current+shine);
   rgb=mix(rgb,mix(vec3(.525,.598,.663),vec3(.962,.842,.626),k)
     +vec3(.368,.342,.311)*(.41*a+.61*gleam+.47*current),satin*.7);
   float softness=exp(-3.27*pow(d/width,2.));
   alpha=mix(alpha,softness,satin)*(.61+.84*current+shine+.43*satin);
-  alpha*=.39+.61*smoothstep(.07,.53,t);
+  alpha*=mix(.39+.61*smoothstep(.07,.53,t),1.,optics.z);
   rgb*=mix(vec3(.676,.703,.706),vec3(.99,.963,.899),smoothstep(.18,.81,t));
-  tip=smoothstep(.017,.19,t);
+  float ends=smoothstep(.015+.05*seed,.15+.04*seed,t)*
+    (1.-smoothstep(.80+.06*seed,.94+.055*seed,t));
+  tip=mix(smoothstep(.017,.19,t),ends,optics.z);
+  #ifdef SILK_FOCUS
+  alpha*=1.32;
+  rgb=mix(rgb,vec3(1.,.906,.721),.28);
+  #endif
   #endif
   gl_FragColor=vec4(rgb,clamp(tip*grain*uOpacity*alpha*(.53+.47*a+.29*b+.68*gleam+1.6*fleck),0.,1.));
 }`;
@@ -261,42 +305,33 @@ function pulse(shared,frame,beams) {
   return strands;
 }
 
-function braids(shared,small) {
+function braids(shared,small,lock) {
   const {trace,rnd,finish}=skein(shared,.39,.63,163,null,true);
-  const mirrorIndex=[];
-  // Two bundles turn at different heights around the sides of the register.
-  // The inner ends pass through the narrow groove between the two brass
-  // rails. Sampling by arc length keeps speed constant at the tight bends.
-  const routes=[
-    [[-16,-.2,22],[-14,1.03,17],[-7,2.8,12.3],[-1,2.44,9.6],
-      [5.4,3.1,8.06],[8.5,4.03,3.37],[7.11,2.54,-1.65],[5.39,.71,-4.25],[5.36,-.04,-4.96]],
-    [[12,-.2,-25],[12,1,-21],[7,2.22,-16.5],[-1.94,3.26,-12.43],
-      [-8.07,3.1,-8.73],[-9.16,3.9,-3.51],[-7.25,2.18,.14],[-5.39,.6,3.11],[-5.36,-.04,3.94]]
-  ];
-  const count=small?65:112,segments=small?128:204;
-  for(const points of routes){
-    const path=new CatmullRomCurve3(points.map(a=>V(...a)));
-    const knots=Array.from({length:segments+1},(_,i)=>{
-      const t=i/segments,p=path.getPointAt(t),v=path.getTangentAt(t);
-      return {p,normal:V(-v.z,0,v.x).normalize()};
-    });
+  const mirrorIndex=[],fineIndex=[];
+  const count=small?65:112,segments=small?144:232;
+  const courses=makeCourses(lock,segments);
+  for(let bank=0;bank<2;bank++){
     const bodies=small?7:12,highlights=[];
     for(let i=-bodies;i<count;i++){
       const thread=(i+bodies)%6, satin=i<0;
       const gold=thread===2||thread===4&&i%3===0;
       const dx=rnd()-.5,h=rnd()-.5,phase=rnd()*TAU;
       const curve=t=>{
-        const {p,normal}=knots[Math.round(t*segments)];
-        const free=smooth(.0,.21,t)*(1-smooth(.72,.997,t));
+        const knot=bank*(segments+1)+Math.round(t*segments);
         const swell=1+.41*Math.sin(17*t+.37*thread)+.18*Math.cos(37*t-.25*thread);
         const wave=.37*Math.sin(14*t+.69*thread)+.16*Math.cos(27*t+thread*1.14);
         const edge=i%17===0&&!gold&&!satin?2.76:1;
         const x=(thread-2.5)*.312*swell+dx*(gold?.29:.91)*edge+wave+.09*Math.sin(31*t+phase);
-        return p.clone().addScaledVector(normal,x*free).add(
-          V(0,free*(h*(gold?.27:.64)+.444*Math.sin(13*t+thread*.91)-Number(satin)*.039),0));
+        return V(x,h*(gold?.27:.64)+.444*Math.sin(13*t+thread*.91)-Number(satin)*.039,knot);
       };
       const strength=satin?.043+rnd()*.051:(gold?.37:.128)+rnd()*.297;
       const {tone,base}=trace(curve,segments,Number(gold)+Number(satin)*2,strength);
+      if(!satin&&(i%4===0||i%7===2)){
+        for(let j=0;j<segments;j++){
+          const k=base+2*j;
+          fineIndex.push(k,k+1,k+2,k+2,k+1,k+3);
+        }
+      }
       // At quarter resolution only the broad strokes and a sample of the
       // filaments survive the stone's roughness. Reuse their exact vertices.
       if(!small&&(satin||i%4===1)){
@@ -310,16 +345,27 @@ function braids(shared,small) {
     for(const {curve,gold,tone} of highlights)trace(curve,segments,4+Number(gold),1,-1,tone);
   }
   const stream=finish();
+  stream.material.uniforms.uGuide={value:courses.guide};
   stream.renderOrder=2;
-  let reflection;
-  if(!small){
+  function subset(index,mat){
     const geometry=new BufferGeometry();
     for(const [name,attr] of Object.entries(stream.geometry.attributes))geometry.setAttribute(name,attr);
-    geometry.setIndex(mirrorIndex);
-    reflection=new Mesh(geometry,stream.material);
-    reflection.frustumCulled=false;
+    geometry.setIndex(index);
+    const mesh=new Mesh(geometry,mat);
+    mesh.frustumCulled=false;
+    return mesh;
   }
-  return {stream,reflection};
+  const reflection=small?null:subset(mirrorIndex,stream.material);
+  // The resolved depth behind a translucent thread belongs to the wall.
+  // Reconstruct the near fibres at their own focus after the lens pass.
+  const fine=subset(fineIndex,new ShaderMaterial({
+    defines:{STREAM:1,SILK_FOCUS:1},uniforms:{...stream.material.uniforms,
+      uDepth:shared.uDepth,uPlane:shared.uPlane,uCaption:shared.uCaption,
+      uGate:shared.uGate,uMobile:shared.uMobile},
+    vertexShader,fragmentShader,transparent:true,depthTest:false,depthWrite:false,
+    side:DoubleSide,forceSinglePass:true
+  }));
+  return {stream,reflection,courses,fine};
 }
 function tail(shared,b,base) {
   const {trace,rnd,finish}=skein(shared,.64,1.26,271);
@@ -345,13 +391,14 @@ function tail(shared,b,base) {
 
 export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,small)){
   const group=new Group();
-  const lifted=bridge(shared),{stream:silk,reflection}=braids(shared,small);
+  const lifted=bridge(shared),{stream:silk,reflection,courses,fine}=braids(shared,small,lock);
   group.add(opening,lifted,silk);
   const cords=lock.keys.map(b=>{
     const thread=connecting(shared,b);group.add(thread);return thread;
   });
   let tails=[],halo;
   function layout(frames) {
+    courses.layout(frames);
     for(const obj of [halo,...tails.map(t=>t.thread)].filter(Boolean)){
       group.remove(obj);obj.geometry.dispose();obj.material.dispose();
     }
@@ -363,9 +410,9 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
   function pose(t,focus,id,orbit) {
     const first=lock.beams[0],flight=t-(PANORAMA-1);
     opening.follow(t,lock.macro);
-    silk.position.copy(shared.uOrigin.value).negate();
-    silk.scale.setScalar(shared.uRoom.value);
-    silk.level((small?.71:.618)*smooth(.5,1.24,t));
+    silk.level((small?.71:.618)*smooth(1.28,1.81,t));
+    fine.visible=silk.visible&&flight<1;
+    if(silk.visible)courses.pose(flight,shared.uOrigin.value,shared.uRoom.value);
     lifted.position.copy(first.pose.p);
     lifted.quaternion.copy(first.pose.q);
     lifted.level(Math.max(first.slot?(orbit?.bridge??bridgeAt(t)):0,smooth(.38,.96,flight)));
@@ -375,6 +422,9 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
     for(let i=0;i<cords.length;i++){
       const b=lock.keys[i],c=cords[i];
       const span=b.pull-b.long+b.head+b.socket;
+      const {uLoop,uLoopPower}=b.mat.vars;
+      uLoopPower.value=smooth(.15,b.gap,span)*(1-smooth(0,.157,flight));
+      if(uLoopPower.value)courses.illuminate(i,uLoop.value);
       const power=smooth(-.09,.19,span)*(1-smooth(.024,.153,flight));
       c.level(power);
       if(c.visible){
@@ -394,5 +444,5 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
       thread.quaternion.copy(b.pose.q);
     }
   }
-  return {group,layout,pose,reflection};
+  return {group,layout,pose,reflection,fine};
 }
