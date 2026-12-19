@@ -6,10 +6,11 @@ export const stepTime=[4080,2480,...shots.map(s=>s.stroke.ms),4100];
 const bindingBias=1.24;
 
 export function parseLocation(path) {
-  const clean=path.replace(/\/+$/,'');
+  const clean=path.replace(/\/+$/,'')
+    .replace(/^\/(work|scene)\/esp32-gif-player(-note)?$/,'/$1/reliarc-site$2');
   const work=works.findIndex(p=>p.path===clean);
   if(work>=0) return {step:FIRST_KEY+work,id:shots[work].id,work};
-  if(clean==='/about')return {step:2,id:0};
+  if(clean==='/about')return {step:1,id:0};
   if(clean==='/work')return {step:FIRST_KEY,id:shots[0].id};
   if(['/contact','/scene/contact','/scene/release','/scene/terraces'].includes(clean))return {step:PANORAMA,id:0};
   const frame=screens.findIndex((v,i)=>chapterPath(i)===clean);

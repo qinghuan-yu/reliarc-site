@@ -1,8 +1,8 @@
-# 山河入榫 · 现用素材与来源
+# reliarc-site · 现用素材与来源
 
 ## 展厅与丝线
 
-- 《山河入榫》V4 单锁分镜、V5 梯田概念图和点选预览提供了丝山、单锁与选榫的构想。室内空间的参考来自[《明日方舟》SideStory「怀黍离」活动宣传PV](https://www.bilibili.com/video/BV1TK411h7ET/)中仰看天井和俯瞰铜筹的画面。美术调研还参考了[黍](https://prts.wiki/w/黍)的资料。网页不载入原画、视频或定帧底片。
+- V4 单锁分镜、V5 梯田概念图和点选预览提供了丝山、单锁与选榫的构想。室内空间的参考来自[《明日方舟》SideStory「怀黍离」活动宣传PV](https://www.bilibili.com/video/BV1TK411h7ET/)中仰看天井和俯瞰铜筹的画面。美术调研还参考了[黍](https://prts.wiki/w/黍)的资料。网页不载入原画、视频或定帧底片。
 - 本地《怀黍离》复刻工程的 B04b 天井使用固定机位投影。为支持环绕和俯视，本站独立构建[八面回廊与木架](site/architecture.js)、[悬索与转轴](site/rig.js)、[孔明锁](site/joinery.js)、[丝山](site/weave.js)和[丝束](site/filaments.js)。
 - [铜筹承台](site/pedestal.js) 的 275 个实体来自该工程 B05 的 `work/library/sanctum.blend`。用 [Blender 脚本](tools/pedestal.py) 提取长方体的中心、尺寸与材质分类，再在厅内调整高度和位置。保留几何数据即可重新计算光照，无需原工程。原模型、镜头、字幕和底片文件均未打包进站点。
 - [光照图](site/art/bounce.webp) 由 Blender Cycles 为本站展厅烘焙，制作方法见 [MOTION.md](MOTION.md)。[表面着色](site/metal.js) 沿用的 [墨铜](site/art/bronze.webp) 与 [青玉](site/art/jade.webp) 纹理由 AI 辅助生成。胡桃木的年轮、枝节、导管和端面由程序计算。回廊环境反射和地面倒影从本站模型实时生成。

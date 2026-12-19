@@ -44,6 +44,18 @@ export function wireRelief(half) {
   return g;
 }
 
+// The two branches and their five lane offsets are also used on the
+// airborne side of the bevel. Keep the extension differentiable at u=1.
+export const forkInlay=/*glsl*/`
+vec2 forkAt(float u){
+  float top=mix(-.199+.067*sin(u*11.9-.38),.271+.032*sin(u*14.),smoothstep(.36,.94,u));
+  return vec2(top,mix(top,-.264+.099*sin(u*14.-1.69),smoothstep(.33,.95,u)));
+}
+float laneAt(float lane){
+  return lane<2.5?lane-1.:(lane<3.5?-.65:.33);
+}
+`;
+
 // The material and the fibres evaluate the very same three incisions.
 export const inlay=/*glsl*/`
 float channelAt(float x){
@@ -174,6 +186,7 @@ uniform vec2 uShadowSpan;
 uniform float uFlightStart,uAspect,uFocal;
 ${inlay}
 ${skylight}
+${forkInlay}
 uniform float uNight,uTime,uStep,uFocus,uHover,uSeed,uFlight,uChosen,uKey,uGlow,uStyle,uHalf;
 uniform vec4 uInk;
 uniform vec2 uPixels;
@@ -237,7 +250,6 @@ vec3 chasing(vec3 c,float shine,float ao){
   float x=P.x, y=mix(P.y,P.z,step(abs(localN.z),abs(localN.y)));
   float u=sat((x+uHalf)/max(.01,2.*uHalf));
   float gro=.138*sin(4.76*x+.46)+.044*sin(9.1*x-1.3);
-  float fork=smoothstep(.36,.94,u);
   float calm=.111*sin(x*1.24-.6)+.048*sin(x*2.77);
   if(uStyle<.5){
     float turn=smoothstep(.13,1.35,x);
@@ -246,13 +258,13 @@ vec3 chasing(vec3 c,float shine,float ao){
   }
   if(uStyle>3.5) gro=channelAt(x);
   else gro=calm;
-  float first=mix(-.199+.067*sin(u*11.9-.38),.271+.032*sin(u*14.),fork);
-  if(uStyle>1.5 && uStyle<2.5) gro=first;
+  vec2 branches=forkAt(u);
+  if(uStyle>1.5 && uStyle<2.5) gro=branches.x;
   float sd=y-gro, mark=spacingAt(x);
   float d=min(abs(sd),min(abs(sd-mark),abs(sd+mark)));
   if(uStyle>1.5 && uStyle<2.5){
-    float d2=y-mix(first,-.264+.099*sin(u*14.-1.69),smoothstep(.33,.95,u));
-    d=min(d,min(abs(d2-mark*.33),abs(d2+mark*.65)));
+    float d2=y-branches.y;
+    d=min(d,min(abs(d2-mark*laneAt(4.)),abs(d2-mark*laneAt(3.))));
   } else if(uStyle<.5){
     d=min(d,abs(sd+.076+.048*cos(x*1.8+.6))+.002);
   }

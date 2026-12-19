@@ -1,7 +1,7 @@
 @media(max-aspect-ratio:6/5){
   :root{--gutter:max(6.14vw,env(safe-area-inset-left));--edge:clamp(15px,3.4dvh,60px);--micro:clamp(14px,2.4vw,19px)}
   .mast .mark{font-size:clamp(17px,3.5vw,27px);gap:.52em;letter-spacing:.14em}
-  .opening h1{font-size:clamp(40px,10.3vw,76px);white-space:nowrap;letter-spacing:.22em;text-indent:.22em}
+  .opening h1{font-size:clamp(39px,11.6vw,87px);white-space:nowrap}
   .opening:before{height:5.75dvh;bottom:calc(100% + 2.2dvh)}
   .opening:after{bottom:calc(100% + 2.2dvh)}
   .signature,.project,.note,.verse:not(.opening){left:7vw!important;top:clamp(98px,15dvh,17vw + 63px)!important;transform:none}
@@ -29,7 +29,9 @@
   #journey[data-view="key"] .verse,.project .work-copy{max-width:86vw}
   #ticks button{width:clamp(14px,4.5vw,32px)}
   #project-nav{font-size:13px}
-  .pin[data-select] span{font-size:clamp(12px,3.17vw,16px);letter-spacing:.018em}
+  a.pin{--dia:18px;--gap:9px}
+  a.pin span{font-size:clamp(16px,3.86vw,22px);letter-spacing:.015em}
+  a.pin[lang=zh] span{font-size:clamp(13px,3.15vw,17px);letter-spacing:.06em;padding:.42em .7em}
   #ticks:has(>:nth-child(13)) button{height:25px}
   #ticks:has(>:nth-child(16)){max-width:calc(100% - 7em)}
 }
@@ -81,7 +83,7 @@
 }
 @media(max-aspect-ratio:6/5) and (max-height:730px),(max-height:535px) and (min-aspect-ratio:6/5){
   .expanded .work-copy{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px}
-  #journey .work-copy .repository{grid-column:2;grid-row:1;min-height:28px;line-height:1.04;gap:.37em}
+  #journey .work-copy .repository{margin-top:0;grid-column:2;grid-row:1;min-height:28px;line-height:1.04;gap:.37em}
   .work-copy :is(h1,p){grid-column:1/-1}
   #journey .work-copy .kicker{gap:.56em}
 }
@@ -96,6 +98,11 @@
 @media(max-height:606px) and (max-aspect-ratio:6/5){
   #journey .verse.note{top:60.6%!important}
   .note .open-project{min-height:30px}
+}
+@media(max-height:535px) and (min-aspect-ratio:6/5), (max-height:640px) and (max-aspect-ratio:6/5){
+  a.pin{--dia:16px;--gap:7px}
+  a.pin span{font-size:15px}
+  a.pin[lang=zh] span{font-size:12px;letter-spacing:.055em;padding:.42em .72em}
 }
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{transition:none!important;animation:none!important}

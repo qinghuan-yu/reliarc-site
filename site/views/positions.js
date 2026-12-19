@@ -21,8 +21,8 @@ export const library={
     "melody-annotator-note"
   ],
   "z22": [
-    "esp32-gif-player",
-    "esp32-gif-player-note"
+    "reliarc-site",
+    "reliarc-site-note"
   ],
   "x00": [
     "slot-x00",

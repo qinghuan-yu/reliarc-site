@@ -5,9 +5,11 @@ import {V,apply,worldAt,fade,smooth,inPortrait,localPoint,focusCamera,bridgeAt} 
 import {PANORAMA} from './content.js';
 import {makeWeave} from './weave.js';
 import {makeCourses} from './courses.js';
+import {inlay,forkInlay} from './metal.js';
 
 const {lerp}=MathUtils;
 const PI=Math.PI,TAU=2*PI;
+const bevelLead=.044;
 function random(seed) {
   return ()=> { seed=(Math.imul(1664525,seed)+1013904223)>>>0; return seed/4294967296; };
 }
@@ -25,6 +27,20 @@ uniform float uTime,uMotion,uWidth;
 uniform vec2 uPixels;
 varying vec4 wire;
 varying float grain;
+#ifdef FORK
+${inlay}
+${forkInlay}
+uniform float uLength,uSpan;
+vec3 depart(vec3 freePoint,float lane){
+  float t=freePoint.x;
+  float x=.5*uLength-${bevelLead}+t*uSpan;
+  vec2 channels=forkAt(.5+x/uLength);
+  float y=(lane<2.5?channels.x:channels.y)+spacingAt(x)*laneAt(lane);
+  // Ride the face into the bevel. Let individual fibres depart gradually
+  // with the same tangent, whatever the length of the open gap.
+  return mix(vec3(t,y,.4693),freePoint,smoothstep(.008,.183,t));
+}
+#endif
 #ifdef STREAM
 varying vec3 optics;
 uniform float uFocal;
@@ -39,6 +55,14 @@ uniform float uMobile;
 void main(){
   float t=thread.x, kind=thread.z, seed=thread.w;
   vec3 centre=position, along=tangent3;
+  #ifdef FORK
+  float lane=floor(kind*.5);
+  kind=mod(kind,2.);
+  if(t<.21){
+    centre=depart(position,lane);
+    along=depart(position+.5*tangent3,lane)-depart(position-.5*tangent3,lane);
+  }
+  #endif
   #ifdef STREAM
   // Carry the whole cross-section from the suspended lock to the floor.
   // Position.xy are offsets across the bundle, z is the knot.
@@ -111,6 +135,9 @@ void main(){
   #endif
   float side=thread.y*(width+1.06);
   float offset=movement*uMotion*sin(3.14159*t)*(.35+.92*seed);
+  #ifdef FORK
+  offset*=smoothstep(.02,.17,t);
+  #endif
   c.xy+=normal*(side+offset)*2.*c.w/uPixels;
   wire=vec4(t,side,kind,seed);
   grain=strength;
@@ -132,6 +159,9 @@ const fragmentShader=/*glsl*/`
 varying vec4 wire;
 varying float grain;
 uniform float uTime,uOpacity,uWidth;
+#ifdef FORK
+uniform float uSpan;
+#endif
 uniform vec2 uPixels;
 #ifdef STREAM
 varying vec3 optics;
@@ -187,6 +217,11 @@ void main(){
   float lit=exp(-17.*min(t,1.-t));
   rgb+=vec3(1.,.759,.38)*(.48*shuttle+.37*lit);
   alpha*=.86+.49*shuttle+.16*lit;
+  #ifdef FORK
+  float loose=smoothstep(.014,.22,t);
+  tip=smoothstep(0.,.021,t*uSpan)*mix(.64,1.,loose);
+  rgb=mix(vec3(.791,.578,.31),rgb,loose);
+  #endif
   #endif
   #ifdef STREAM
   float current=pow(.5+.5*cos(t*47.-uTime*1.54+seed*1.42),8.);
@@ -258,27 +293,32 @@ function skein(shared,width,motion,seed,offsets=null,stream=false) {
   return {rnd,trace,finish};
 }
 
-function connecting(shared,{id,long}){
+function connecting(shared,{id,long,tag}){
   const {trace,rnd,finish}=skein(shared,.456,.87,id+202);
-  // The fork on Dialograph leaves two distinct incisions. Use the same
-  // exit phase as the two branches in chasing(), just before the end face.
-  const edge=(long-.133)/long;
-  const fork=[-.264+.099*Math.sin(edge*14-1.69),.271+.032*Math.sin(edge*14)];
+  const fork=tag==='x12';
   for(let i=0;i<64;i++){
-    const branch=id===2?(i%2===0?1:-1):0;
+    // Pack the five exits in the high bits of the existing material tag.
+    const lane=fork?i%5:0,branch=fork?(lane<3?1:-1):0;
     const gold=i%4===0 || i%7===0, y=rnd()-.5,z=rnd()-.5, seed=rnd()*6.28;
     trace(t=>{
       const w=Math.sin(PI*t);
       const h=.112*Math.cos(5.7*t+id)*(1+.66*y);
-      const helix=branch?lerp(fork[branch>0?1:0],branch*(.258*Math.cos(t*PI)+.045*Math.cos(t*3.9*PI)),smooth(0,.18,t)):0;
-      const spread=id===2?smooth(0,.47,t):1;
+      const helix=branch*(.258*Math.cos(t*PI)+.045*Math.cos(t*3.9*PI));
+      const spread=fork?smooth(0,.47,t):1;
       return V(t,
         h*w+helix+y*((branch<0?.017:.046)+.127*w)+.044*Math.sin(11*t+seed)*w,
         z*(.003+.146*spread)+.072*Math.sin(t*7.5+.46*seed)*w+branch*.079*Math.sin(PI*t)
-          +(id===2?.47*(1-smooth(0,.82,t)):0));
-    },67,+gold,(gold?.42:.147)+rnd()*.37);
+          +(fork?.469*(1-smooth(0,.82,t)):0));
+    },fork?112:67,2*lane+Number(gold),(gold?.42:.147)+rnd()*.37);
   }
-  return finish(true,true);
+  const cord=finish(true,true);
+  cord.lead=fork?bevelLead:.133;
+  if(fork){
+    cord.material.defines.FORK=1;
+    cord.material.uniforms.uLength={value:long};
+    cord.material.uniforms.uSpan={value:0};
+  }
+  return cord;
 }
 
 // Short unspun strands run between the cut faces on the piano piece. Both
@@ -335,15 +375,16 @@ function braids(shared,small) {
   const {trace,rnd,finish}=skein(shared,.39,.63,163,null,true);
   const mirrorIndex=[],fineIndex=[];
   const count=small?65:112,segments=small?144:232;
-  const courses=makeCourses(segments);
+  const courses=makeCourses(segments,true);
   for(let bank=0;bank<2;bank++){
     const bodies=small?7:12,highlights=[];
     for(let i=-bodies;i<count;i++){
       const thread=(i+bodies)%6, satin=i<0;
       const gold=thread===2||thread===4&&i%3===0;
       const dx=rnd()-.5,h=rnd()-.5,phase=rnd()*TAU;
+      const guide=bank+(i%4===0?2:0);
       const curve=t=>{
-        const knot=bank*(segments+1)+Math.round(t*segments);
+        const knot=guide*(segments+1)+Math.round(t*segments);
         const swell=1+.41*Math.sin(17*t+.37*thread)+.18*Math.cos(37*t-.25*thread);
         const wave=.37*Math.sin(14*t+.69*thread)+.16*Math.cos(27*t+thread*1.14);
         const edge=i%17===0&&!gold&&!satin?2.76:1;
@@ -448,16 +489,18 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
     for(let i=0;i<cords.length;i++){
       const b=lock.keys[i],c=cords[i];
       const span=b.pull-b.long+b.head+b.socket;
-      const power=smooth(-.09,.19,span)*(1-smooth(.024,.153,flight));
+      const fork=c.material.uniforms.uSpan;
+      const power=(fork?smooth(.38,.72,span):smooth(-.09,.19,span))*(1-smooth(.024,.153,flight));
       c.level(power);
       if(c.visible){
-        c.position.copy(apply(V(b.long*.5-.133),b.pose));
+        c.position.copy(apply(V(b.long*.5-c.lead),b.pose));
         c.quaternion.copy(b.pose.q);
-        c.scale.x=span+.629;
+        c.scale.x=span+c.lead+.496;
+        if(fork)fork.value=c.scale.x;
         // Share the exposed section of the ribbon with the surface shader.
         const at=(v,x)=>v.set(x,0,0).applyQuaternion(c.quaternion).add(c.position);
-        at(shared.uThreadStart.value,.18);
-        at(shared.uThreadEnd.value,span+.24);
+        at(shared.uThreadStart.value,c.lead+.047);
+        at(shared.uThreadEnd.value,c.lead+span+.107);
         shared.uThreadPower.value=power*.64;
       }
     }

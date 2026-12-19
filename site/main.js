@@ -1,8 +1,7 @@
-import {screens,works,notes,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCUS,
+import {screens,works,links,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCUS,
   isKey,pageFor,lockPin,shots,subjects,projectionAt} from './content.js';
 import {Travel,Inspection,parseLocation,gestures} from './navigation.js';
 import {makePrint} from './print.js';
-import {draft} from './copy.js';
 
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
@@ -18,19 +17,19 @@ const readable=opacity=>{
 const icon=name=>'<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
 const html=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const edition=works.map((w,i)=>w.slug+'@'+shots[i].tag).join(',');
-const restore=s=>s?.edition===edition&&s.shanhe?s.shanhe:parseLocation(location.pathname);
+const restore=s=>s?.edition===edition&&s.route?s.route:parseLocation(location.pathname);
 let route=restore(history.state);
 const travel=new Travel(route.step,route.id);
 const inspection=new Inspection();
-const entryBeams=new Set(notes.map(note=>note.beam));
+const linkBeams=new Set(links.map(link=>link.beam));
 let world,ready=false,staticMode=false,paused=reduced.matches,dirty=true;
 let frame=-1,clock=0,hover=-1,drag=0,grip=0,dragging=false,cursor=[0,0],parallax=[0,0];
 // Join a different part of the current once per visit, never per shot.
 let windStart=reduced.matches?0:Math.random()*86400;
 let pendingPointer=null,inspectPointer=false;
 let showing=0,stageError=null,animation=0,previous=0;
-let resetWheel,cueTimer,kinetic=false,lastNotice=-1,returnFocus=-1;
-const markers=$('#objects'),label=$('#distant-label'),verseLayer=$('#verses'),detail=$('#project-nav');
+let resetWheel,kinetic=false,lastNotice=-1,exiting=false;
+const markers=$('#objects'),verseLayer=$('#verses'),detail=$('#project-nav');
 const progress=value=>{
   showing=Math.min(100,value);
   loading.style.setProperty('--read',showing/100);
@@ -58,7 +57,7 @@ function pathFor(r) {
 }
 function save(next,replace=false){
   const url=pathFor(next)+location.search;
-  history[replace?'replaceState':'pushState']({edition,shanhe:next},'',url);
+  history[replace?'replaceState':'pushState']({edition,route:next},'',url);
 }
 function navigate(extra,replace=false) {
   const next={step:route.step,id:route.id,depth:route.depth||0,...extra};
@@ -68,28 +67,29 @@ function navigate(extra,replace=false) {
 }
 function visit(next){
   const wasDetail=route.work!==undefined;
-  route=next;
+  route=next;exiting=false;
   const page=routeFrame(next);
   resetWheel?.();
   selectTick(next.step);
   if(wasDetail)main.focus({preventScroll:true});
-  pendingPointer=null;setHover(-1);cue(false);
+  pendingPointer=null;setHover(-1);
   if(next.step!==2)dragging=false;
   const isDetail=next.work!==undefined;
   inspection.aim(isDetail&&isKey(next.step),!ready||paused||staticMode);
   detail.hidden=!isDetail;
   $('.control').hidden=isDetail;
   const departure=caption(),previousMove=travel.tween;
-  departure.expanded=main.classList.contains('expanded');
+  departure.reading=lastReading;
   travel.aim(next.step,next.id,paused||staticMode);
   if(travel.tween&&travel.tween!==previousMove)travel.tween.departure=departure;
   if(isDetail)$('#close-work').focus({preventScroll:true});
-  const title=(isDetail?works[next.work]:workAt(page))?.name||screens[page].title;
-  document.title=title?title+' · RELIARC':'RELIARC';
+  const title=(isDetail?works[next.work]:workAt(page))?.name||screens[page].title||frameName(page);
+  document.title=title===screens[0].title?title:title+' · '+screens[0].title;
   redraw();
 }
 function exit(){
-  if(route.depth>0){history.back();return;}
+  if(exiting)return;
+  if(route.depth>0){exiting=true;history.back();return;}
   navigate({},true);
 }
 function go(i){
@@ -106,81 +106,66 @@ function back(){
   }
 }
 function step(d){
-  if(route.work!==undefined){if(d<0)back();else openWork((route.work+1)%works.length);return;}
+  if(route.work!==undefined){exit();return;}
+  // A long trackpad gesture must finish the return before another tenon
+  // can be selected. The wheel handler also consumes the inertia tail.
+  if(inspection.value>.04)return;
   if(route.step>PANORAMA){if(d<0)back();return;}
   const n=clamp(route.step+d,0,PANORAMA);
   if(n!==route.step)go(n);
-  else if(n===PANORAMA)cue(true);
-}
-function choose(id){
-  if(id<0||id>=subjects.length)return;
-  navigate({step:FOCUS,id,parentPanorama:true});
 }
 function openWork(i){
-  const current=workAt(routeFrame(route));
-  const same=current===works[i];
-  navigate({step:same?route.step:FIRST_KEY+i,id:same?route.id:shots[i].id,work:i},route.work!==undefined);
+  if(route.work!==undefined||travel.tween||workAt(routeFrame(route))!==works[i])return;
+  navigate({work:i});
 }
 function setHover(id){
+  if(frame===PANORAMA&&!linkBeams.has(id)||!detail.hidden)id=-1;
   if(hover===id)return;
   hover=id;redraw();
-  label.hidden=frame!==PANORAMA||id<0||entryBeams.has(id);
-  if(!label.hidden)label.textContent=notes[subjects[id]].label;
   canvas.style.cursor=id<0?'':frame===2?'grab':'pointer';
   for(const el of markers.children){
-    if(el.hasAttribute('data-select'))el.classList.toggle('show',id===Number(el.dataset.select));
+    if(el.matches('a'))el.classList.toggle('over',id===Number(el.dataset.beam));
   }
-}
-function cue(value){
-  clearTimeout(cueTimer);
-  const pins=$$('.pin[data-select]');
-  for(const pin of pins){
-    pin.classList.toggle('show',value);
-    pin.classList.remove('compact');
-  }
-  if(!value)return;
-  // Measure once on request, never in the render loop. Leave a small
-  // locator when a name would cover the mast, controls or another label.
-  const occupied=[$('.mast').getBoundingClientRect(),$('.control').getBoundingClientRect()];
-  const overlap=(a,b)=>a.left<b.right+5&&a.right>b.left-5&&a.top<b.bottom+5&&a.bottom>b.top-5;
-  const regions=pins.map(pin=>pin.lastChild.getBoundingClientRect());
-  const centers=pins.map(pin=>pin.firstChild.getBoundingClientRect());
-  const compact=regions.map((r,i)=>{
-    if(r.top<6||r.bottom>innerHeight-6||occupied.some(a=>overlap(r,a))||
-        centers.some((a,j)=>i!==j&&overlap(a,r)))return true;
-    occupied.push(r);return false;
-  });
-  pins.forEach((pin,i)=>pin.classList.toggle('compact',compact[i]));
-  cueTimer=setTimeout(()=>cue(false),3200);
 }
 function verse(i){
   const s=screens[i],item=workAt(i);
   if(!s.title)return '';
   const cls=i===0?'opening':i===2?'signature':isKey(i)?'project':'note';
+  const language=item||i===0?' lang="en"':'';
   const number=item?.number||s.kicker;
   const kicker=s.kicker?'<div class="kicker"><b>'+html(number)+'</b><i></i>'+(item?html(s.kicker):'')+'</div>':'';
   const target=item?'data-work="'+(Number(number)-1)+'" href="'+item.path+'"':'';
   const title=item?'<a '+target+'>'+html(s.title)+'</a>':html(s.title);
   const text=s.copy?'<p>'+html(s.copy).replaceAll('\n','<br>')+'</p>':'';
-  const link=item?'<a class="open-project" aria-label="查看 '+html(item.name)+' 详情" '+target+'>'+draft.details+' '+icon('arrow')+'</a>':'';
-  const credit=s.credit?'<a class="open-project" href="/credits.html" aria-label="素材署名">'+draft.credit+' '+icon('arrow')+'</a>':'';
-  const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i>'+html(item.type)+'</div><h1>'+html(item.name)+
-    '</h1><p>'+html(item.intro)+'</p><a class="repository" aria-label="在 GitHub 查看 '+html(item.name)+'" href="'+item.source+'" target="_blank" rel="noopener">'+draft.source+' '+icon('external')+'</a></div>':'';
-  return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1>'+title+'</h1>'+text+credit+link+'</div>'+more+'</section>';
+  const link=item?'<a class="open-project" aria-label="查看 '+html(item.name)+' 详情" '+target+'>查看详情 '+icon('arrow')+'</a>':'';
+  const credit=s.credit?'<a class="open-project" href="/credits.html" aria-label="素材署名">素材署名 '+icon('arrow')+'</a>':'';
+  const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i>'+html(item.type)+'</div><h1'+language+'>'+html(item.name)+
+    '</h1><p>'+html(item.intro)+'</p><a class="repository" aria-label="在 GitHub 查看 '+html(item.name)+'" href="'+item.source+'" target="_blank" rel="noopener">GitHub '+icon('external')+'</a></div>':'';
+  return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1'+(i<FOCUS?language:'')+'>'+title+'</h1>'+text+credit+link+'</div>'+more+'</section>';
 }
 verseLayer.innerHTML=screens.map((_,i)=>verse(i)).join('');
 $('#ticks').innerHTML=screens.slice(0,FOCUS).map((_,i)=>
-  '<button data-go="'+i+'" data-caption="'+html(works[i-FIRST_KEY]?.name||screens[i].inscription||draft.hint)+'" aria-label="'+html(frameName(i))+'"></button>').join('');
+  '<button data-go="'+i+'" data-caption="'+html(frameName(i))+'" aria-label="'+html(frameName(i))+'"></button>').join('');
 
 function pin(id,at,alt,action,caption=alt){
-  const p=document.createElement('button');
+  const link=typeof action==='string';
+  const p=document.createElement(link?'a':'button');
   p.className='pin';
-  if(frame===PANORAMA)p.dataset.select=id;
   p.dataset.beam=id;p.dataset.at=at;
-  p.innerHTML='<i></i><span></span>';
+  p.innerHTML='<i aria-hidden="true"></i><span></span>';
   p.lastChild.textContent=caption;
   p.setAttribute('aria-label',alt);
-  p.onclick=action;
+  if(link){
+    p.lang=/[a-z]/i.test(caption)?'en':'zh';
+    p.href=action;
+    if(action.startsWith('mailto:')){
+      p.title=action.slice(7);
+      p.setAttribute('aria-description',p.title);
+    }else{
+      p.target='_blank';p.rel='noopener noreferrer';
+    }
+    p.lastChild.insertAdjacentHTML('beforeend',icon('external'));
+  }else p.onclick=action;
   p.onfocus=()=>setHover(id);
   p.onblur=()=>setHover(-1);
   p.onpointerenter=()=>setHover(id);
@@ -207,15 +192,15 @@ function showFrame(n){
   $('#next span').textContent=screens[n].cue||'';
   $('#next').setAttribute('aria-label',n<PANORAMA?'下一幕 · '+frameName(n+1):'下一幕');
   $('#back').hidden=n<FOCUS;
-  $('#choose').hidden=n!==PANORAMA;
-  label.hidden=true;
+  $('#credits').hidden=n!==PANORAMA;
+  markers.setAttribute('aria-label',n===PANORAMA?'个人链接':'选择榫件');
   markers.replaceChildren();
-  if(n===2)pin(...lockPin,'下滑抽榫',()=>go(FIRST_KEY),draft.hint);
+  if(n===2)pin(...lockPin,'下滑抽榫',()=>go(FIRST_KEY));
   if(isKey(n)){
     const id=n-FIRST_KEY;
     pin(shots[id].id,shots[id].pin,'查看 '+works[id].name,()=>openWork(id),works[id].name);
   }
-  if(n===PANORAMA)notes.forEach(note=>pin(note.beam,0,note.credit?'查看素材署名':note.label,()=>choose(note.beam),note.label));
+  if(n===PANORAMA)links.forEach(({beam,label,href})=>pin(beam,0,label,href));
   sizeMarkers();
 }
 function sizeMarkers(){
@@ -247,11 +232,27 @@ function caption(){
   const visibility=passing?0:readable(1-d*(n>PANORAMA?2.7:2.33));
   return {n,d,passing,visibility};
 }
+// The lens spring is also the text clock. Both stacks are transparent
+// at the hand-off, including if the visitor reverses before settling.
+let lastReading=0,readingFrame=-1;
+function readProject(n,t){
+  if(readingFrame===n&&lastReading===t)return;
+  readingFrame=n;lastReading=t;
+  const expanded=t>=.34;
+  main.classList.toggle('expanded',expanded);
+  if(!workAt(n))return;
+  const stack=verseLayer.querySelector(expanded?'.verse:not([hidden]) .work-copy':'.verse:not([hidden]) .short-copy');
+  for(const [i,part] of Array.from(stack.children).entries()){
+    const show=expanded?readable((t-.34-i*.086)/.4):1-readable((t-(3-i)*.03)/.25);
+    part.style.setProperty('--reveal',show);
+  }
+}
 let lastOpacity=-1,lastMarkerOpacity=-1,lastLegend=null;
-function updateUI({n,d,passing,visibility},projection){
+function updateUI({n,d,passing,visibility},projection,reading){
   const tw=travel.tween;
   if(n!==frame)showFrame(n);
-  const legend=projection?screens[n].legend:null;
+  readProject(n,reading);
+  const legend=projection?[screens[n].inscription,screens[n].legend].join('\n'):null;
   if(legend!==lastLegend){
     if(legend)main.setAttribute('aria-description',legend);
     else main.removeAttribute('aria-description');
@@ -260,9 +261,10 @@ function updateUI({n,d,passing,visibility},projection){
   if(visibility!==lastOpacity)verseLayer.style.opacity=lastOpacity=visibility;
 
   // Turn the ring away with its jade face when the lock is spun by hand.
-  const showMarkers=passing?0:readable(1-d*4)*(n===2?readable(1-Math.abs(drag)*2.5):1);
+  const showMarkers=passing?0:readable(1-reading*3)*readable(1-d*4)*(n===2?readable(1-Math.abs(drag)*2.5):1);
   if(showMarkers!==lastMarkerOpacity)markers.style.opacity=lastMarkerOpacity=showMarkers;
-  const blockText=visibility<.83||!!tw,blockPins=!!tw||d>.048||!detail.hidden||showMarkers<.5;
+  const blockText=visibility<.83||!!tw||(detail.hidden?reading>.09:reading<.82);
+  const blockPins=!!tw||d>.048||!detail.hidden||showMarkers<.5;
   if(verseLayer.inert!==blockText)verseLayer.inert=blockText;
   if(markers.inert!==blockPins)markers.inert=blockPins;
   if(detail.hidden&&!passing&&d<.25){
@@ -277,39 +279,28 @@ function updateUI({n,d,passing,visibility},projection){
       }
     }
   }
-  if(!label.hidden){
-    const p=world.point(hover);
-    const x=clamp(p.x*innerWidth,105,innerWidth-105);
-    const y=clamp(p.y*innerHeight-32,58,innerHeight-76);
-    label.style.transform='translate(-50%,-100%) translate3d('+x+'px,'+y+'px,0)';
-  }
   const busy=!!tw;
   if(busy!==kinetic){
     kinetic=busy;
     main.classList.toggle('moving',busy);
   }
-  if(!busy&&n!==lastNotice){
-    lastNotice=n;
-    $('#guide').textContent=frameName(n)+(n===PANORAMA?'，点选榫件查看作品或署名。':'');
-    if(n===PANORAMA&&returnFocus>=0){
-      $('[data-select="'+returnFocus+'"]')?.focus({preventScroll:true});
-      returnFocus=-1;
-    }
+  const notice=frameName(n)+(detail.hidden?'':'，项目详情。向下滚动返回简介。');
+  if(!busy&&notice!==lastNotice){
+    lastNotice=notice;
+    $('#guide').textContent=notice;
   }
 }
 function draw(hoverResponse=1){
   const text=caption();
   const projection=projectionAt(travel.step,text.n,text.passing);
-  // Selecting a different work must not briefly expand
-  // the previous project's description while its title is leaving.
   const tw=travel.tween;
-  const expanded=tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.expanded:!detail.hidden;
-  main.classList.toggle('expanded',expanded);
+  const reading=tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.reading:
+    isKey(text.n)?inspection.value:Number(!detail.hidden);
   world.draw({step:Math.min(PANORAMA,travel.step),focus:Math.max(0,travel.step-PANORAMA),id:travel.id,
     hover:travel.tween?-1:hover,seconds:clock,windTime:clock+windStart,drag,mouseX:parallax[0],mouseY:parallax[1],
-    caption:text.visibility,page:text.n,projection,path:travel.orbit,expanded,inspect:inspection.value,
+    caption:text.visibility,page:text.n,projection,path:travel.orbit,expanded:reading,inspect:inspection.value,
     hoverResponse,moving:!!tw||dragging||inspection.moving});
-  updateUI(text,projection);
+  updateUI(text,projection,reading);
 }
 function tick(now) {
   animation=0;
@@ -351,15 +342,9 @@ function bind(){
     if(a.hasAttribute('data-go'))go(Number(a.dataset.go));
     else openWork(Number(a.dataset.work));
   });
-  main.addEventListener('click',e=>{
-    const p=e.target.closest('[data-select]');
-    if(p&&e.detail===0)returnFocus=+p.dataset.select;
-  },true);
   $('#close-work').onclick=exit;
-  $('#next-work').onclick=()=>openWork((route.work+1)%works.length);
   $('#next').onclick=()=>step(1);
   $('#back').onclick=back;
-  $('#choose').onclick=()=>cue(true);
   const available=()=>ready;
   resetWheel=gestures(main,{available,go,step,back,
     jumping:()=>travel.jumping,
@@ -367,8 +352,8 @@ function bind(){
       if(travel.tween)return false;
       const pin=start.closest('.pin');
       if(pin){
-        if(frame===PANORAMA)choose(Number(pin.dataset.select));
-        else pin.click();
+        if(pin.matches('a'))return false; // native mailto, long press and link menus
+        pin.click();
         return true;
       }
       return activate(e,start);
@@ -390,7 +375,7 @@ function bind(){
     if(!available()||!fine.matches||e.pointerType==='touch'||dragging)return;
     cursor=[e.clientX/innerWidth-.5,e.clientY/innerHeight-.5];
     pendingPointer=null;
-    if(travel.tween||e.target.closest('.pin'))return;
+    if(travel.tween||!detail.hidden||e.target.closest('.pin'))return;
     const over=e.target===canvas||e.target.id==='print';
     if(over&&(frame===PANORAMA||frame===2||isKey(frame))){
       pendingPointer={x:cursor[0]+.5,y:cursor[1]+.5};
@@ -400,10 +385,14 @@ function bind(){
   });
   main.addEventListener('pointerleave',()=>{cursor=[0,0];pendingPointer=null;setHover(-1);});
   function activate(e,start){
-    if(travel.tween || start!==canvas&&start.id!=='print')return false;
+    if(travel.tween||markers.inert||start!==canvas&&start.id!=='print')return false;
     const id=target(e);
     if(id<0)return false;
-    if(frame===PANORAMA)choose(id);
+    if(frame===PANORAMA){
+      const link=markers.querySelector('a[data-beam="'+id+'"]');
+      if(!link||markers.inert)return false;
+      link.click();
+    }
     else if(frame===2)go(FIRST_KEY);
     else if(isKey(frame)&&detail.hidden)openWork(frame-FIRST_KEY);
     else return false;

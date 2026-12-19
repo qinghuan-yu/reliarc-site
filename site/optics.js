@@ -39,7 +39,7 @@ export const inPortrait = aspect => Number(aspect<=1.2);
 // Allow space for the projection's parallax on tall phone screens.
 function inscriptionGate(aspect){
   const m=inPortrait(aspect);
-  return {distance:1.98*(1+.46*m)*Math.max(1,.495/aspect),x:m?.579:.502,y:m?.531:.634};
+  return {distance:1.98*(1+.46*m)*Math.max(1,.495/aspect),x:m?.498:.472,y:m?.585:.634};
 }
 // Length, extension beyond the front face, and mouth position are shared
 // with the mechanical layout so the camera tracks the correct metal face.

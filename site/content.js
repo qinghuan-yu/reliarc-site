@@ -1,4 +1,4 @@
-import {draft} from './copy.js';
+import {profile,contacts} from './copy.js';
 import {assignSlots,sockets,signature} from './slots.js';
 import {projects} from './projects.js';
 import {library} from './views/positions.js';
@@ -12,31 +12,35 @@ export const lockPin=[4,1];
 export const shots=assignSlots(works);
 export const pinAt=shots.map(s=>s.pin);
 export const isKey=n=>n>=FIRST_KEY && n<PANORAMA;
+export const links=contacts.map(({slot,...link})=>({
+  ...link,beam:sockets.find(s=>s.tag===slot).id
+}));
 
-// Physical beam -> subject. Assigned slots take priority. The remaining
-// pieces revisit the same physical subjects even when the list changes.
+// Keep old close-up URLs and their stills available to bookmarks. Only
+// the personal links above are interactive on the final hall itself.
 const byId=new Map(shots.map(({id},i)=>[id,i]));
 export const subjects=sockets.map(({id,subject})=>
   byId.get(id)??(subject===signature?works.length:byId.get(subject)??subject%works.length));
 export const notes=[
-  ...works.map(({slug,name,noteSlug},i)=>({
-    beam:shots[i].id,slug:noteSlug||slug+'-note',title:draft.noteTitle,copy:draft.note,
+  ...works.map(({slug,name,noteSlug,kicker,copy},i)=>({
+    beam:shots[i].id,slug:noteSlug||slug+'-note',title:kicker,copy,
     label:name,kicker:name,side:shots[i].kind
   })),
-  {beam:signature,slug:'signature',title:draft.signature,credit:true,label:'RELIARC',kicker:'RELIARC',side:3}
+  {beam:signature,slug:'signature',title:profile.signature,credit:true,label:'RELIARC',kicker:'RELIARC',side:3}
 ];
 
 export const screens=[
-  {slug:'',label:'开篇',title:draft.title,cue:draft.hint},
-  {slug:'veins',label:'刻字',inscription:'RELIARC',legend:draft.legend},
-  {slug:'lock',label:'悬锁',title:draft.signature,copy:draft.profile,cue:draft.hint},
-  ...works.map(({slug,name,label,kicker,copy})=>({
-    slug,title:name,label,kicker,copy,cue:draft.hint
+  {slug:'',label:'开篇',title:'reliarc-site',cue:'向下滚动'},
+  {slug:'veins',label:'个人简介',inscription:profile.inscription,legend:profile.legend},
+  {slug:'lock',label:'悬锁',title:profile.signature,cue:'下滑抽榫'},
+  ...works.map(({slug,name,kicker,copy},i)=>({
+    slug,title:name,label:name,kicker,copy,cue:i===works.length-1?'展开全景':'继续下滑'
   })),
-  {slug:'atrium',label:'全景'},
+  {slug:'atrium',label:'个人链接'},
   ...notes
 ];
-export const frameName=i=>isKey(i)?screens[i].title:i>=FOCUS?screens[i].label:screens[i].inscription||screens[i].label;
+export const frameName=i=>screens[i].label;
+
 // Reveal only at the engraved close-up. Crossing it on a long jump is
 // not a stop, even when the chapter counter passes through exactly 1.
 export function projectionAt(step,page,passing=false){

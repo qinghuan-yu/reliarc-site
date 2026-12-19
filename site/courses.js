@@ -11,26 +11,19 @@ const floor=[
   [[12,-.2,-25],[12,1,-21],[7,2.22,-16.5],[-1.94,3.26,-12.43],
     [-8.07,3.1,-8.73],[-9.16,3.9,-3.51],[-7.25,2.18,.14],[-5.39,.6,3.11],[-5.36,-.04,3.94]]
 ];
-// Airborne control volumes in the hall, relative to the centre of the
-// well. Each row gives the centre and the freedom to drift in x, y, z.
-// Smaller ranges protect the occupied and spare keyways. The open ends
-// can wander much further, especially out over the gallery.
-const air=[
-  [[-10.69,-1.33,9.26, 1.49,2.62,2.44],[-9.24,-1.79,7.34, 1.43,1.98,2.19],
-   [-7.81,-2.42,5.78, 2.31,2.02,1.43],[-6.31,-3.56,5.1, 1.63,1.29,1.61],
-   [-3.85,-3.98,5.04, 1.48,1.15,1.6],[-.71,-4.28,6.4, 2.1,.98,1.85],
-   [3.14,-4.38,7.83, .74,.68,1.69],[6.13,-1.87,6.26, .87,1.27,1.63],
-   [6.43,1.28,3.78, 1.63,2.11,1.31],[6.84,2.24,.48, 1.55,2.32,2.12],
-   [6.35,3.24,-2.84, 1.86,1.95,1.68],[4.38,2.87,-5.64, 2.07,1.85,1.64],
-   [1.12,1.63,-6.82, 2.11,2.29,1.56],[-2.48,.43,-6.87, 1.67,2.19,1.73],
-   [-5.84,1.02,-7.26, 2.64,2.61,2.21]],
-  [[11.18,2.95,1.3, 2.36,2.95,2.46],[8.92,-.58,-1.86, 2,2.34,2.2],
-   [6.73,-2.66,-4.18, 1.96,2.48,2],[3.51,-3.06,-5.55, 2.36,2.55,1.66],
-   [.35,-1.93,-6.68, 2.15,2.13,1.51],[-3.18,.61,-6.21, 1.92,2.26,1.65],
-   [-5.61,3.41,-4.18, 2.13,1.42,1.16],[-6.83,3.97,-1.13, 2.06,.95,1.62],
-   [-6.08,4.41,2.14, 1.88,1.42,1.53],[-3.68,4.85,4.11, 1.9,1.04,1.78],
-   [-.45,4.9,4.87, 1.63,.87,1.63],[2.54,5.12,6.95, 1.81,.94,2.26],
-   [4.84,5.21,10.22, 2.38,1.62,2.65]]
+// Only the short passage through the opening lock needs a surveyed
+// route. While the sculpture is suspended the two currents are free.
+const release=[
+  [[-10.69,-1.33,9.26],[-9.24,-1.79,7.34],[-7.81,-2.42,5.78],
+    [-6.31,-3.56,5.1],[-3.85,-3.98,5.04],[-0.71,-4.28,6.4],
+    [3.14,-4.38,7.83],[6.13,-1.87,6.26],[6.43,1.28,3.78],
+    [6.84,2.24,0.48],[6.35,3.24,-2.84],[4.38,2.87,-5.64],
+    [1.12,1.63,-6.82],[-2.48,0.43,-6.87],[-5.84,1.02,-7.26]],
+  [[11.18,2.95,1.3],[8.92,-0.58,-1.86],[6.73,-2.66,-4.18],
+    [3.51,-3.06,-5.55],[0.35,-1.93,-6.68],[-3.18,0.61,-6.21],
+    [-5.61,3.41,-4.18],[-6.83,3.97,-1.13],[-6.08,4.41,2.14],
+    [-3.68,4.85,4.11],[-0.45,4.9,4.87],[2.54,5.12,6.95],
+    [4.84,5.21,10.22]]
 ];
 function samples(points,n){
   const path=new CatmullRomCurve3(points.map(a=>V(...a)));
@@ -54,30 +47,61 @@ function softMax(a,b,r){
   const d=Math.max(0,r-Math.abs(a-b));
   return Math.max(a,b)+d*d/(4*r);
 }
-// Two travelling currents shear the volume at different speeds. Only
-// the small control set is advected. A second cubic spline through it
-// keeps the fibres tangent to the breeze even at their tightest turns.
+// The azimuth, span, height and radius of each open ribbon drift on
+// different time scales. Long swells carry shorter ones in both directions.
+// No knot is pinned to a place in the hall or to the moving sculpture.
 function current(k,n){
-  const controls=air[k].map(()=>V());
-  return (seconds,points,freedom)=>{
-    for(let i=0;i<controls.length;i++){
-      const [x,y,z,dx,dy,dz]=air[k][i];
-      const u=.373*i-seconds*(k?.188:.213)+k*761;
-      const v=.624*i+seconds*(k?.132:.143)+k*431;
-      controls[i].set(
-        x+freedom*dx*(.72*wind(u+71)+.28*wind(v+17)),
-        y+freedom*dy*(.75*wind(u+143)+.25*wind(v+255)),
-        z+freedom*dz*(.69*wind(u+301)+.31*wind(v+98)));
-    }
+  const path=release[k].map(a=>V(...a));
+  const gate=Array.from({length:n+1},(_,i)=>{
+    const s=i/n*(path.length-3),j=Math.min(Math.floor(s),path.length-4);
+    const a=s-j,b=1-a;
+    const p=path[j].clone().multiplyScalar(b*b*b/6)
+      .addScaledVector(path[j+1],2/3-a*a*(2-a)/2)
+      .addScaledVector(path[j+2],2/3-b*b*(2-b)/2)
+      .addScaledVector(path[j+3],a*a*a/6);
+    const d=p.length();
+    return p.multiplyScalar(softMax(d,6.46,1.07)/d);
+  });
+  return (seconds,points,freedom,split)=>{
+    const clock=seconds*(k?.115:.127)+k*941;
+    const start=(k?.08:2.64)+(k?.63:.51)*wind(.65*clock+61);
+    const end=(k?-5.19:-2.09)+(k?.67:.41)*wind(.71*clock+117);
+    const tilt=1.43*wind(clock*.72+508);
+    const bow=1.6*wind(clock*.73+172);
     for(let i=0;i<=n;i++){
-      const s=i/n*(controls.length-3),j=Math.min(Math.floor(s),controls.length-4);
-      const a=s-j,b=1-a;
-      const p=points[i].copy(controls[j]).multiplyScalar(b*b*b/6)
-        .addScaledVector(controls[j+1],2/3-a*a*(2-a)/2)
-        .addScaledVector(controls[j+2],2/3-b*b*(2-b)/2)
-        .addScaledVector(controls[j+3],a*a*a/6);
+      const p=points[i],t=i/n;
+      if(!freedom){p.copy(gate[i]);continue;}
+      // A smaller veil samples a different part of each passing gust.
+      // When the shear crosses zero the two braids meet, then trade sides.
+      const shear=split?1.04*wind(3.26*t+.86*clock+7):0;
+      const u=t*4.18-clock+shear,v=t*7.64+clock*.86-.74*shear;
+      const a=lerp(start,end,t)+.154*wind(u+81)+.078*wind(v+322);
+      const air=2.91*wind(u+186)+2.04*wind(v+52);
+      const reach=(k?t:1-t)**5;
+      const r=7.06+air+1.34*Math.cos(2.28*a+bow)+reach*(3.38+2.14*wind(clock+215));
+      const rise=(k?3.86:-3.55)*Math.sin(a+(k?-.94:-.43)+tilt*.42);
+      const wave=wind(1.16*u+121);
+      let y=rise+4.82*wave+2.31*wind(v+76)+tilt;
+      // Pass under the front row, then over the right-hand slide. The
+      // other bank rides over the left row. The back of the well is open.
+      const front=k?0:smooth(.15,.61,a)*(1-smooth(1.02,1.58,a));
+      const radius=softMax(5.34+1.6*front,r,1.64);
+      const x=radius*Math.cos(a),z=radius*Math.sin(a);
+      const right=softMax(y,-.91,2.1);
+      if(k){
+        y=lerp(y,right,smooth(-.61,.052,a));
+        const crest=3.44+.69*wave+smooth(-5.45,-2.97,x);
+        y=lerp(y,softMax(y,crest,2.21),1-smooth(-2.58,-1.62,a));
+      }else{
+        y=lerp(y,right,smooth(-.49,.046,a));
+        const trough=3.44-.61*wave+1.03*(1-smooth(3.69,6.4,z));
+        y=lerp(y,-softMax(-y,trough,2.09),smooth(.58,1.01,a));
+      }
+      y=softMax(-5.96,-softMax(-5.96,-y,1.58),1.58);
+      p.set(x,y,z);
       const d=p.length();
-      p.multiplyScalar(softMax(d,6.46,1.07)/d);
+      p.multiplyScalar(softMax(d,6.46,1.38)/d);
+      if(freedom<1)p.lerp(gate[i],1-freedom);
     }
   };
 }
@@ -99,12 +123,13 @@ function clearance(point,delta){
   return Math.max(.12,Math.sqrt(Math.max(0,nearest))-.83);
 }
 
-// Three RGBA rows per pair of braids: centre and spread, tangent and
-// clearance, lateral direction and fraction still airborne.
-export function makeCourses(n){
+// Three RGBA rows for every guide. Columns hold the two main courses,
+// followed by the two thinner veils when requested.
+export function makeCourses(n,split=false){
   const land=floor.map(points=>samples(points,n));
-  const drift=air.map((_,k)=>current(k,n));
-  const count=2*(n+1),data=new Float32Array(4*count*3);
+  const drift=release.map((_,k)=>current(k,n));
+  const banks=split?4:2;
+  const count=banks*(n+1),data=new Float32Array(4*count*3);
   const guide=new DataTexture(data,count,3,RGBAFormat,FloatType);
   const centre=Array.from({length:count},()=>V());
   const floating=Array.from({length:n+1},()=>V());
@@ -124,15 +149,24 @@ export function makeCourses(n){
     const swell=smooth(0,.238,flight)*(1-smooth(.52,.89,flight));
     const radius=5.55+11.42*swell;
     const freedom=1-smooth(0,.246,flight);
-    for(let k=0;k<2;k++){
-      const offset=k*(n+1);
-      drift[k](seconds,floating,freedom);
+    for(let bank=0;bank<banks;bank++){
+      const offset=bank*(n+1),k=bank%2;
+      // Once gathered, both sets of strands share identical geometry.
+      if(bank>=2&&!freedom){
+        for(let row=0;row<3;row++){
+          const source=4*(row*count+k*(n+1));
+          data.copyWithin(4*(row*count+offset),source,source+4*(n+1));
+        }
+        continue;
+      }
+      drift[k](seconds,floating,freedom,bank>=2);
       for(let i=0;i<=n;i++){
         const t=i/n,index=offset+i;
         // The high end lifts over the last open drawer before descending.
         const delay=k*.124*smooth(.7,1,t)*(1-smooth(.18,.44,flight));
         const sink=flight<=0?0:smooth(.049+.144*(1-t)+delay,.791+.156*(1-t),flight);
-        const spread=.48+.167*wind(5.53*t+.127*seconds+529+431*k)+.094*wind(3.27*t-.192*seconds+236+761*k);
+        const spread=softMax(.16,.55+.395*wind(5.53*t+.127*seconds+529+431*bank)+
+          .21*wind(3.27*t-.192*seconds+236+761*bank),.19);
         const p=centre[index].copy(floating[i]);
         if(sink)p.lerp(ground.copy(land[k][i]).multiplyScalar(scale).sub(origin),sink);
         if(swell){

@@ -3,7 +3,7 @@ import * as T from './lib/three.module.min.js';
 import {V,Q,apply,socketPose,arrange,inPortrait,hallLayout,smooth,fade,displayTilt,roomScale,extensionAt} from './optics.js';
 import {PANORAMA,FIRST_KEY,shots} from './content.js';
 import {sockets,mouth} from './slots.js';
-import {createFinish,grooveAt,wireAt,wireRelief,inlayFinish} from './metal.js';
+import {createFinish,grooveAt,wireRelief,inlayFinish} from './metal.js';
 import {makeProjection} from './inscription.js';
 
 const half=.469, bevel=.022;
@@ -115,7 +115,6 @@ export function makeLock(uniforms) {
     inner:collar(.46,.437,.46,.006),
     base:collar(.455,0,.074,.007),rail:collar(.148,0,1,.006)};
   const data=lattice();
-  let projection;
   const beams=data.map(b=>{
     const part=new T.Group();group.add(part);
     const cuts=cutsByStyle[b.tag==='x22'?4:b.custom?b.id%4:b.kind];
@@ -134,10 +133,7 @@ export function makeLock(uniforms) {
     };
     if(b.tag==='x22'){
       add(part,wireRelief(half),inlayFinish(uniforms,mat.vars.uChosen));
-      if(uniforms.uInscription){
-        projection=makeProjection(uniforms,half,wireAt);
-        part.add(projection);
-      }
+      if(uniforms.uInscription)part.add(makeProjection(uniforms,half));
     }
     if(bore) {
       add(part,common.jadeRing,mat.ring,head+.172);
@@ -183,7 +179,6 @@ export function makeLock(uniforms) {
   }
   const lift=Q(), swivel=Q(), up=V(0,1), torsion=Q(),shaft=V(1);
   function pose(t,selected,focus,hover,seconds,drag,hoverResponse=1,orbit,inspect=0) {
-    projection?.floatAt(seconds);
     const flight=t-(PANORAMA-1);
     const drift=(.054*Math.sin(seconds*.35)+drag)*(orbit?.sway??fade(1.35,2,2,2.95,t));
     swivel.setFromAxisAngle(up,drift);

@@ -32,9 +32,20 @@ test('Every deep link resolves to its scene, project or branch',()=>{
     assert.equal(workAt(n),works[subjects[i]]);
   }
   for(const url of ['/contact','/scene/contact'])assert.deepEqual(parseLocation(url),{step:PANORAMA,id:0});
-  assert.deepEqual(parseLocation('/about'),{step:2,id:0});
+  assert.deepEqual(parseLocation('/about'),{step:1,id:0});
   assert.deepEqual(parseLocation('/work'),{step:FIRST_KEY,id:shots[0].id});
   assert.equal(parseLocation('/missing').step,0);
+});
+
+test('The site entry keeps its former socket and accepts saved URLs',()=>{
+  const i=works.findIndex(item=>item.slug==='reliarc-site');
+  assert.ok(i>=0);
+  assert.equal(works[i].name,'reliarc-site');
+  assert.equal(works[i].source,'https://github.com/qinghuan-yu/reliarc-site');
+  assert.equal(shots[i].tag,'z22');
+  for(const path of ['/scene/esp32-gif-player','/work/esp32-gif-player','/scene/esp32-gif-player-note']){
+    assert.deepEqual(parseLocation(path+'/'),parseLocation(path.replace('esp32-gif-player','reliarc-site')));
+  }
 });
 
 test('One continuous last scroll from the final key to the atrium, also in reverse',()=>{
