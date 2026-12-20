@@ -33,7 +33,7 @@ export const notes=[
 export const CONTACT=FOCUS+notes.length;
 const contactPages=new Map(links.map(({beam},i)=>[beam,CONTACT+i]));
 export const screens=[
-  {slug:'',label:'开篇',title:'reliarc-site',cue:'向下滚动'},
+  {slug:'',label:'开篇',title:'reliarc',cue:'向下滚动'},
   {slug:'veins',label:'个人简介',inscription:profile.inscription,legend:profile.legend},
   {slug:'lock',label:'悬锁',title:profile.lab,cue:'下滑抽榫'},
   ...works.map(({slug,name,kicker,copy},i)=>({
