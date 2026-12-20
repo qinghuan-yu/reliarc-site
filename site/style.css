@@ -4,6 +4,7 @@
 @font-face{font-family:Garamond;src:url(/fonts/garamond-bold.woff2) format('woff2');font-weight:700;font-display:swap}
 @font-face{font-family:Plex;src:url(/fonts/plex.woff2) format('woff2');font-display:swap}
 :root{
+  --seal-fade:.44s;
   --ink:#10211e;--milk:#fff9ea;--gold:#f0ce88;--brass:#70481e;--paper:#f6f4ee;
   --song:FandolSong,SongExtra,'Noto Serif SC','Source Han Serif SC','Songti SC',STSong,SimSun,serif;
   --roman:Garamond,'Times New Roman',var(--song);--mono:Plex,monospace;
@@ -196,7 +197,7 @@ a.pin:is(.over,:hover,:focus-visible) svg{transform:translateX(.13em)}
 a.pin:is(.over,:hover,:focus-visible) i{transform:rotate(135deg) scale(1.22)}
 a.pin:focus-visible{outline:0}
 a.pin:focus-visible span{outline:2px solid var(--gold);outline-offset:3px}
-#loading{background:#160f0d;color:var(--gold);display:grid;align-content:center;justify-items:center;gap:21px;transition:opacity .44s;z-index:10}
+#loading{background:#160f0d;color:var(--gold);display:grid;align-content:center;justify-items:center;gap:21px;transition:opacity var(--seal-fade);z-index:10}
 #loading.done{opacity:0;pointer-events:none}
 #journey:not([data-ready]) :is(.mast,.control,#verses,#objects,#project-nav){visibility:hidden}
 #loading.opening-load{background:#100c0a;gap:13px;align-content:start;padding-top:max(10px,28dvh - 45px)}
@@ -204,8 +205,10 @@ a.pin:focus-visible span{outline:2px solid var(--gold);outline-offset:3px}
 #loading.opening-load output{letter-spacing:.15em}
 #loading.weaving{background:transparent}
 #loading.weaving.done .seal{translate:0 -12px;transition:translate .4s ease-out}
-#journey[data-arriving] :is(.mast,.control,.opening){animation:enter .56s ease-out both}
+#journey[data-arriving="weaving"] :is(.mast,.control){animation:enter .56s ease-out both}
+#journey[data-arriving] .opening{animation:opening-title 1.8s cubic-bezier(.35,0,.3,1) var(--seal-fade) both}
 @keyframes enter{0%,31%{opacity:0}100%{opacity:1}}
+@keyframes opening-title{from{opacity:0}to{opacity:1}}
 .seal{--dia:78px;display:grid;place-items:center;position:relative;width:90px;height:90px}
 .halo{position:absolute;inset:0;display:grid;place-items:center;opacity:.53}
 .halo i{animation-delay:-1.7s}

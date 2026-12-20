@@ -553,6 +553,25 @@ async function checkEntry(){
   }finally{release();}
   await open;
   assert.ok((await p.evaluate(()=>sampleSilk())).centre>700);
+  // The seal fades out before the title enters. Finishing the much
+  // shorter navigation animation must not truncate the title.
+  const arrival=await p.evaluate(async()=>{
+    const title=document.querySelector('.opening');
+    const animation=title.getAnimations().find(a=>a.animationName==='opening-title');
+    if(!animation)return null;
+    const {duration,delay}=animation.effect.getTiming();
+    const samples=[];
+    while(animation.playState==='running'){
+      samples.push({opacity:+getComputedStyle(title).opacity,nav:+getComputedStyle(document.querySelector('.mast')).opacity});
+      await new Promise(requestAnimationFrame);
+    }
+    return {duration,delay,samples,end:+getComputedStyle(title).opacity,
+      cleaned:!document.querySelector('#journey').hasAttribute('data-arriving')};
+  });
+  assert.ok(arrival&&arrival.duration>=1500&&arrival.delay>=400);
+  assert.ok(arrival.samples.some(s=>s.nav===1&&s.opacity<.4),'Title follows the navigation');
+  assert.ok(arrival.samples.some(s=>s.opacity>.4&&s.opacity<.85),'Title fades gradually');
+  assert.ok(arrival.cleaned&&arrival.end===1);
   // A direct jump goes past the copper without projecting a stray title.
   await p.locator('#ticks [data-go="2"]').click();
   await p.waitForFunction(()=>reliarc.state().at>.9);
@@ -625,6 +644,11 @@ async function checkEntry(){
     return [reliarc.state().projection,document.querySelector('#journey').hasAttribute('aria-description')];
   }),PANORAMA);
   assert.deepEqual(stops,stops.map((_,i)=>i===2||i===9?[1,true]:[0,false]));
+  assert.ok(await p.evaluate(()=>{
+    reliarc.freeze(0);
+    const opening=document.querySelector('.opening');
+    return +getComputedStyle(opening).opacity===1&&opening.getAnimations().length===0;
+  }),'Return trips do not replay the first-load title');
   await p.close();
   console.log('OK  opening silk, continuous dark ground, three lines floating parallel to the beam');
 }
@@ -639,6 +663,7 @@ async function checkSilk(){
   for(const r of sweeps)assert.ok(!r.dragged&&r.checks>150000&&r.gap>.1,JSON.stringify(r));
   console.log('OK  long silk stays independent of drag and clears the rotating shafts',sweeps);
   assert.equal(await p.locator('#loading.weaving').count(),0);
+  assert.equal(await p.locator('#journey[data-arriving]').count(),0);
   assert.equal((await state(p)).mode,'webgl');
   const samples=await p.evaluate(hall=>{
     const canvas=document.querySelector('#stage');

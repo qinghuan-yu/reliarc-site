@@ -465,9 +465,11 @@ function firstPaint(){
 }
 function reveal(){
   loading.inert=true;
-  if(loading.classList.contains('weaving')&&!reduced.matches){
-    main.dataset.arriving='';
-    const entering=$('.mast').getAnimations().find(a=>a.animationName==='enter');
+  if(route.step===0&&!reduced.matches&&!document.hidden){
+    // The title outlasts the navigation. Clear this first-load state on
+    // completion or when leaving the opening cancels its animation.
+    main.dataset.arriving=loading.classList.contains('weaving')?'weaving':'still';
+    const entering=$('.opening').getAnimations().find(a=>a.animationName==='opening-title');
     const end=()=>delete main.dataset.arriving;
     if(entering)entering.finished.then(end,end);
     else end();
