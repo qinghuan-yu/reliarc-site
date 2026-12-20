@@ -132,7 +132,7 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 #journey:is([data-side="0"],[data-side="1"]) .destination{--accent:#381f0a}
 .destination h1{margin:0;outline:none}
 #journey .destination h1[lang=en]{font:600 clamp(39px,4.58 * var(--unit),136px)/1.07 var(--roman);letter-spacing:-.022em;white-space:nowrap}
-.destination p{line-height:1.96;text-wrap:pretty}
+.destination p{line-height:1.96;text-wrap:balance}
 .destination-link{display:inline-flex;align-items:center;gap:.65em;min-height:44px;margin-top:.8em;
   color:var(--accent);font-size:clamp(14px,1.16 * var(--unit),32px);letter-spacing:.075em}
 .destination-link[lang=en]{font:600 clamp(19px,1.53 * var(--unit),45px)/1.18 var(--roman);letter-spacing:.015em}
@@ -189,6 +189,8 @@ a.pin[lang=zh] span{font:700 clamp(14px,1.06vw,24px)/1.42 var(--song);letter-spa
 a.pin span svg{width:.96em;height:.63em;color:var(--gold);transition:transform .25s}
 a.pin[lang=zh] svg{width:1.21em;height:.8em}
 a.pin:after{content:"";position:absolute;bottom:calc(50% + var(--dia)/2);height:var(--gap);width:1px;background:#fff2d5cc}
+a.pin.below:after{bottom:auto;top:calc(50% + var(--dia)/2)}
+a.pin.below span{bottom:auto;top:calc(50% + var(--dia)/2 + var(--gap))}
 a.pin:is(.over,:hover,:focus-visible) span{background:#0b1614f5;color:var(--gold)}
 a.pin:is(.over,:hover,:focus-visible) svg{transform:translateX(.13em)}
 a.pin:is(.over,:hover,:focus-visible) i{transform:rotate(135deg) scale(1.22)}

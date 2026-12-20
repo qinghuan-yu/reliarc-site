@@ -80,13 +80,15 @@ async function checkLinks(p,{touch=false,activate=false,hall=PANORAMA}={}){
   const targets=await p.locator('#objects a').evaluateAll(async els=>{
     await document.fonts.ready;
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const mast=document.querySelector('.mast a').getBoundingClientRect();
     return els.map(a=>{
       const span=a.querySelector('span');
       const {left,right,top,bottom}=span.getBoundingClientRect();
       const style=getComputedStyle(span);
       const x=(left+right)/2,y=(top+bottom)/2;
       const visible=Number(style.opacity)===1&&Number(getComputedStyle(a.parentNode).opacity)===1&&
-        left>=0&&right<=innerWidth&&top>=0&&bottom<=innerHeight;
+        left>=0&&right<=innerWidth&&top>=0&&bottom<=innerHeight&&
+        (left>=mast.right||right<=mast.left||top>=mast.bottom||bottom<=mast.top);
       return {label:span.textContent,href:a.getAttribute('href'),id:+a.dataset.beam,
         visible,hit:document.elementFromPoint(x,y)?.closest('a')===a,target:a.target,
         x,y,left,top,right,bottom};
@@ -667,7 +669,7 @@ async function checkSilk(){
     assert.ok(s.change>.025&&s.noise<.002,JSON.stringify(s));
   }
   assert.deepEqual(p.resources.filter(f=>f.endsWith('.webp')).sort(),surfaces);
-  for(const [width,height] of [[320,568],[390,844],[640,360],[844,390],[1366,768]]){
+  for(const [width,height] of [[320,568],[390,844],[400,320],[568,320],[640,360],[844,390],[1366,768]]){
     await p.setViewportSize({width,height});
     const outside=await p.evaluate(async({focus,ids})=>{
       await new Promise(requestAnimationFrame);
@@ -683,6 +685,10 @@ async function checkSilk(){
       return errors;
     },{focus:FOCUS,ids:notes.map(n=>n.beam)});
     assert.deepEqual(outside,[],width+'x'+height+' '+JSON.stringify(outside));
+    for(const x of [-.5,.5]){
+      await p.evaluate(([hall,x])=>reliarc.freeze(hall,0,1.6,-1,x,-.5),[PANORAMA,x]);
+      await checkLinks(p);
+    }
   }
   await p.close();
   console.log('OK  moving ridges and plinth braids at a fixed camera, repeatable poses, captions and pin labels');

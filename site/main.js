@@ -224,6 +224,15 @@ function sizeMarkers(){
   const size=Math.max(frame===2?22:27,Math.min(diameter,innerWidth*(frame===2?.062:.092),innerWidth/innerHeight<=1.2?52:Infinity));
   markers.style.setProperty('--dia',size+'px');
 }
+function labelBelow(pt){
+  if(frame!==PANORAMA)return pt.y*innerHeight<Math.max(84,.11*innerHeight);
+  // Reserve the full mast hit area and stagger the three lower labels in
+  // narrow landscape windows. Parallax stays inside each of these bands.
+  const wide=innerWidth>1.2*innerHeight;
+  const corner=pt.x<.36&&pt.y<.36&&innerHeight<(wide?365:430);
+  const middle=wide&&innerWidth<520&&pt.y>.52&&pt.x>.38&&pt.x<.64;
+  return corner||middle;
+}
 function caption(){
   const p=travel.step, tw=travel.tween;
   if(tw?.path||tw?.stop===PANORAMA-1&&tw.initialLatch<1){
@@ -305,7 +314,7 @@ function updateUI({n,d,passing,visibility},projection,reading){
       if(el.placement!==placement){
         el.style.transform=el.placement=placement;
         el.style.setProperty('--tip-x',(pt.x*innerWidth).toFixed(2)+'px');
-        el.classList.toggle('below',pt.y*innerHeight<Math.max(84,.11*innerHeight));
+        el.classList.toggle('below',labelBelow(pt));
       }
     }
   }
