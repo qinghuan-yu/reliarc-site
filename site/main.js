@@ -152,10 +152,9 @@ function verse(i){
   const title=item?'<a '+target+'>'+html(s.title)+'</a>':html(s.title);
   const text=s.copy?'<p>'+html(s.copy).replaceAll('\n','<br>')+'</p>':'';
   const link=item?'<a class="open-project" aria-label="查看 '+html(item.name)+' 详情" '+target+'>查看详情 '+icon('arrow')+'</a>':'';
-  const credit=s.credit?'<a class="open-project" href="/credits.html" aria-label="素材署名">素材署名 '+icon('arrow')+'</a>':'';
   const more=item?'<div class="work-copy"><div class="kicker"><b>'+number+'</b><i></i>'+html(item.type)+'</div><h1'+language+'>'+html(item.name)+
     '</h1><p>'+html(item.intro)+'</p><a class="repository" aria-label="在 GitHub 查看 '+html(item.name)+'" href="'+item.source+'" target="_blank" rel="noopener">GitHub '+icon('external')+'</a></div>':'';
-  return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1'+(i<FOCUS?language:'')+'>'+title+'</h1>'+text+credit+link+'</div>'+more+'</section>';
+  return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1'+(i<FOCUS?language:'')+'>'+title+'</h1>'+text+link+'</div>'+more+'</section>';
 }
 verseLayer.innerHTML=screens.map((_,i)=>verse(i)).join('');
 
@@ -192,7 +191,6 @@ function showFrame(n){
   $('#next span').textContent=screens[n].cue||'';
   $('#next').setAttribute('aria-label',n<PANORAMA?'下一幕 · '+frameName(n+1):'下一幕');
   $('#back').hidden=n<FOCUS;
-  $('#credits').hidden=n!==PANORAMA;
   markers.setAttribute('aria-label',n===PANORAMA?'个人链接':'选择榫件');
   markers.replaceChildren();
   if(n===2)pin(...lockPin,'下滑抽榫',()=>go(FIRST_KEY));

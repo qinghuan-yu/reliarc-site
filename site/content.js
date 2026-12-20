@@ -27,7 +27,7 @@ export const notes=[
     beam:shots[i].id,slug:noteSlug||slug+'-note',title:kicker,copy,
     label:name,kicker:name,side:shots[i].kind
   })),
-  {beam:signature,slug:'signature',title:profile.signature,credit:true,label:'RELIARC',kicker:'RELIARC',side:3}
+  {beam:signature,slug:'signature',title:profile.signature,label:'RELIARC',kicker:'RELIARC',side:3}
 ];
 
 export const CONTACT=FOCUS+notes.length;

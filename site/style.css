@@ -5,7 +5,7 @@
 @font-face{font-family:Plex;src:url(/fonts/plex.woff2) format('woff2');font-display:swap}
 :root{
   --seal-fade:.44s;
-  --ink:#10211e;--milk:#fff9ea;--gold:#f0ce88;--brass:#70481e;--paper:#f6f4ee;
+  --ink:#10211e;--milk:#fff9ea;--gold:#f0ce88;
   --song:FandolSong,SongExtra,'Noto Serif SC','Source Han Serif SC','Songti SC',STSong,SimSun,serif;
   --roman:Garamond,'Times New Roman',var(--song);--mono:Plex,monospace;
   --unit:min(1vw,1.935dvh);--gutter:max(4.14vw,env(safe-area-inset-left));
@@ -38,7 +38,7 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
   display:flex;align-items:center;justify-content:space-between;pointer-events:none;letter-spacing:.17em;font-size:var(--micro)}
 .mast{top:max(var(--edge),env(safe-area-inset-top));color:var(--milk)}
 .control{bottom:max(var(--edge),env(safe-area-inset-bottom));justify-content:flex-end;color:var(--milk);text-shadow:0 1px 6px #0a100e8c}
-.mast a,.control button,.control a,#project-nav button{display:inline-flex;align-items:center;height:44px;gap:1em;pointer-events:auto}
+.mast a,.control button,#project-nav button{display:inline-flex;align-items:center;height:44px;gap:1em;pointer-events:auto}
 .mast .mark{transition:color .2s,text-shadow .2s}
 .mast .mark{font:700 clamp(17px,1.46 * var(--unit),40px)/1 var(--roman);letter-spacing:.175em;gap:.7em}
 .mark svg{stroke-width:2.05;width:1.39em;height:1.39em}
@@ -145,13 +145,11 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 .destination-link:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:.36em}
 .control svg,#project-nav svg{width:2em;height:1em}
 #next{gap:.55em;margin-right:-.62em}
-.control>#next span,#credits{transition:opacity .19s}
-.moving .control>#next span,.moving #credits{opacity:0;pointer-events:none}
+.control>#next span{transition:opacity .19s}
+.moving .control>#next span{opacity:0;pointer-events:none}
 #next svg{transform:rotate(90deg);animation:down 3.4s cubic-bezier(.35,.05,.19,1) infinite}
 #back svg{transform:rotate(180deg)}
 #close-work svg{transform:rotate(90deg)}
-#credits{font-size:.93em;letter-spacing:.12em;color:#eee4cd}
-#credits:hover{text-decoration:underline;text-underline-offset:.36em}
 @keyframes down{0%,65%,100%{translate:0 0}79%{translate:0 5px}}
 .pin{position:absolute;left:50%;top:50%;width:max(44px,var(--dia));height:max(44px,var(--dia));
   transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;color:#fff4dc;pointer-events:auto}

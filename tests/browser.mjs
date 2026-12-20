@@ -76,7 +76,8 @@ async function clickAt(p,id){
 async function checkLinks(p,{touch=false,activate=false,hall=PANORAMA}={}){
   assert.equal(await p.locator('#objects').getAttribute('aria-label'),'个人链接');
   assert.equal(await p.locator('#objects button').count(),0);
-  assert.equal(await p.locator('#credits').getAttribute('href'),'/credits.html');
+  assert.equal(await p.locator('#credits, a[href="/credits.html"]').count(),0);
+  assert.equal(await p.locator('.control :is(a,button):visible').count(),0);
   assert.equal(await p.locator('#objects a').count(),links.length);
   assert.equal(await p.locator('.destination-link[href]').count(),0);
   const targets=await p.locator('#objects a').evaluateAll(async els=>{
@@ -913,8 +914,7 @@ async function checkFallback(){
       await intro.locator('a').last().click();
     }
   }
-  await plain.goto(base+'/credits.html');
-  assert.equal(await plain.title(),siteTitle);
+  assert.equal((await plain.request.get(base+'/credits.html')).status(),404);
   await plain.close();
   console.log('OK  unavailable WebGL keeps navigation and text motion, no-script introductions match the hall');
 }
