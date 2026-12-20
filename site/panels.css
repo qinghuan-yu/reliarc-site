@@ -6,6 +6,8 @@
   .opening:after{bottom:calc(100% + 2.2dvh)}
   .signature,.project,.note,.verse:not(.opening){left:7vw!important;top:clamp(98px,15dvh,17vw + 63px)!important;transform:none}
   .signature h1,.note h1,#journey[data-side="3"] .note h1{font-size:clamp(31px,min(8.78vw,5.61dvh),78px)}
+  .signature h1{font-size:clamp(32px,min(10.86vw,7.87dvh),102px)}
+  #journey[data-view="lock"] .verse.signature{top:22.5%!important}
   .verse h1+p{margin-top:1.18dvh}
   .verse p,.note p{font-size:clamp(13px,min(3.29vw,1.96dvh),22px);line-height:1.84;letter-spacing:.045em}
   .project h1,#journey[data-layout="side"] .project .short-copy h1{font-size:clamp(37px,min(11.17vw,7.35dvh),91px);margin:.13em 0 .105em}
@@ -27,6 +29,10 @@
   .opening{width:max-content}
   .work-copy p,.note p,.project .short-copy p,.note .work-copy p{max-width:33em}
   .note .work-copy{max-width:86vw}
+  #journey .destination{max-width:85vw}
+  #journey .destination h1[lang=en]{font-size:clamp(32px,min(10.7vw,5.93dvh),84px)}
+  .destination-link{margin-top:.48em;font-size:clamp(13px,min(3.34vw,1.92dvh),22px)}
+  .destination-link[lang=en]{font-size:clamp(18px,min(4.85vw,2.43dvh),31px)}
   #journey[data-view="key"] .verse,.project .work-copy{max-width:86vw}
   #ticks button{width:clamp(14px,4.5vw,32px)}
   #project-nav{font-size:13px}
@@ -68,6 +74,9 @@
   .mast,.control,#project-nav{font-size:11px}
   .mast .mark{font-size:15px}
   .verse h1,.signature h1,.note h1,#journey[data-side="3"] .note h1{font-size:7.8dvh}
+  #journey .destination h1[lang=en]{font-size:min(4.6vw,8.8dvh)}
+  .destination-link{min-height:33px;font-size:clamp(11px,2.7dvh,14px);margin-top:.26em}
+  .destination-link[lang=en]{font-size:clamp(14px,3.7dvh,19px)}
   .opening h1{font-size:9.2dvh}
   #journey .project h1,#journey[data-page] .project .short-copy h1,
   #journey[data-page] .verse .work-copy h1{font-size:min(8.94dvh,4.55vw)}
@@ -96,6 +105,26 @@
   #journey[data-side="2"] .note{max-width:35vw}
   #journey .work-copy .kicker{font-size:clamp(10px,1.46vw,12px)}
   #journey .work-copy .kicker i{width:2.3vw}
+}
+@media(min-aspect-ratio:6/5){
+  /* Anchor the upper project below the mast even for multi-line descriptions. */
+  #journey[data-layout="side"].expanded .verse{top:max(var(--edge) + 56px,11.1dvh);transform:none}
+  #journey[data-layout="side"].expanded .work-copy p{max-width:min(26em,33vw)}
+}
+@media(max-height:730px) and (min-aspect-ratio:6/5){
+  #journey[data-layout="side"].expanded .verse{top:max(49px,12.7dvh)}
+  #journey[data-layout="side"].expanded .work-copy p{line-height:1.64}
+}
+@media(max-height:355px) and (min-aspect-ratio:6/5){
+  #journey[data-layout="west"].expanded .project{top:66.6%}
+  #journey[data-layout="west"].expanded .work-copy p{line-height:1.51}
+  #journey[data-layout="side"].expanded .work-copy p{line-height:1.48}
+}
+@media(max-height:610px) and (max-aspect-ratio:6/5){
+  #journey.expanded[data-view="focus"] .verse.note{top:auto!important;bottom:max(59px,10dvh)}
+  #journey[data-view="focus"] .work-copy p{line-height:1.5}
+  #journey .verse.note.destination{top:59%!important}
+  .destination-link{margin-top:.24em;min-height:36px}
 }
 @media(max-height:606px) and (max-aspect-ratio:6/5){
   #journey .verse.note{top:60.6%!important}

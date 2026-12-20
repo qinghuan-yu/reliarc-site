@@ -88,7 +88,7 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 .opening:after,.kicker i:after{content:"";position:absolute;width:clamp(4px,.28vw,8px);aspect-ratio:1;background:currentColor}
 .opening:after{bottom:calc(100% + 1.9 * var(--unit));transform:translate(-43%,50%);color:var(--gold)}
 .signature{top:61.2%;left:9.26vw}
-.signature p{letter-spacing:.099em}
+.signature h1{font:600 clamp(34px,4.46 * var(--unit),166px)/1.08 var(--roman);letter-spacing:-.016em;white-space:nowrap}
 .kicker{color:var(--accent);font-weight:700;font-size:clamp(14px,1.15 * var(--unit),32px);letter-spacing:.18em;
   display:flex;align-items:center;gap:1em;line-height:1.3}
 .kicker i{display:block;width:calc(3.23 * var(--unit));height:1px;background:currentColor;position:relative}
@@ -104,6 +104,7 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
   color:var(--accent);font-size:clamp(13px,1.04 * var(--unit),30px);letter-spacing:.12em;
   padding-block:.45em;position:absolute;top:calc(100% + .55em);left:0}
 .open-project svg{width:1.76em;height:1em;stroke-width:1.5}
+#journey[data-view="key"] :is(.open-project,.repository){color:#ffdf9c}
 #journey[data-layout="west"] .project{left:60%;top:65%}
 #journey[data-layout="east"] .project{left:7.5%;top:61%}
 #journey[data-layout="high"] .project{left:58%;top:29%}
@@ -127,6 +128,18 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 #journey[data-side="3"] .note{left:7.4%}
 #journey[data-side="3"] .note h1{font-size:clamp(46px,4.66 * var(--unit),150px)}
 #journey[data-side="3"] .kicker b{font-size:.83em;letter-spacing:.14em}
+.destination{--travel:13px;max-width:min(30vw,47rem)}
+#journey:is([data-side="0"],[data-side="1"]) .destination{--accent:#381f0a}
+.destination h1{margin:0;outline:none}
+#journey .destination h1[lang=en]{font:600 clamp(39px,4.58 * var(--unit),136px)/1.07 var(--roman);letter-spacing:-.022em;white-space:nowrap}
+.destination p{line-height:1.96;text-wrap:pretty}
+.destination-link{display:inline-flex;align-items:center;gap:.65em;min-height:44px;margin-top:.8em;
+  color:var(--accent);font-size:clamp(14px,1.16 * var(--unit),32px);letter-spacing:.075em}
+.destination-link[lang=en]{font:600 clamp(19px,1.53 * var(--unit),45px)/1.18 var(--roman);letter-spacing:.015em}
+.destination-link svg{width:.85em;height:.85em;transition:transform .28s ease-out}
+.destination-link[lang=en] svg{width:.68em;height:.68em}
+.destination-link:is(:hover,:focus-visible) svg{transform:translate(.15em,-.15em)}
+.destination-link:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:.36em}
 #ticks{display:flex;flex-wrap:wrap;max-width:calc(100% - 8.4em);gap:0;margin-left:-.25vw;pointer-events:auto}
 #ticks button{justify-content:center;flex-shrink:0;width:clamp(20px,1.524vw,44px);position:relative}
 #ticks button:before{content:"";width:64%;height:3px;transform:scaleY(.333);background:#fff8e9;opacity:.64;
@@ -140,6 +153,7 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 .control>#next span,#credits{transition:opacity .19s}
 .moving .control>#next span,.moving #credits{opacity:0;pointer-events:none}
 #next svg{transform:rotate(90deg);animation:down 3.4s cubic-bezier(.35,.05,.19,1) infinite}
+#back{margin-left:auto}
 #back svg{transform:rotate(180deg)}
 #close-work svg{transform:rotate(90deg)}
 #credits{font-size:.93em;letter-spacing:.12em;color:#eee4cd}
@@ -172,11 +186,11 @@ a.pin span{opacity:1;display:flex;align-items:center;gap:.57em;
   color:var(--milk);padding:.34em .67em .36em;pointer-events:auto;
   box-shadow:0 2px 12px #100f0e26;transition:background-color .25s,color .25s}
 a.pin[lang=zh] span{font:700 clamp(14px,1.06vw,24px)/1.42 var(--song);letter-spacing:.12em;padding:.49em .94em}
-a.pin span svg{width:.59em;height:.59em;color:var(--gold);transition:transform .25s}
-a.pin[lang=zh] svg{width:.74em;height:.74em}
+a.pin span svg{width:.96em;height:.63em;color:var(--gold);transition:transform .25s}
+a.pin[lang=zh] svg{width:1.21em;height:.8em}
 a.pin:after{content:"";position:absolute;bottom:calc(50% + var(--dia)/2);height:var(--gap);width:1px;background:#fff2d5cc}
 a.pin:is(.over,:hover,:focus-visible) span{background:#0b1614f5;color:var(--gold)}
-a.pin:is(.over,:hover,:focus-visible) svg{transform:translate(.1em,-.1em)}
+a.pin:is(.over,:hover,:focus-visible) svg{transform:translateX(.13em)}
 a.pin:is(.over,:hover,:focus-visible) i{transform:rotate(135deg) scale(1.22)}
 a.pin:focus-visible{outline:0}
 a.pin:focus-visible span{outline:2px solid var(--gold);outline-offset:3px}

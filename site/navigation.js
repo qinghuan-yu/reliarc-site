@@ -1,4 +1,4 @@
-import {screens,chapterPath,works,shots,notes,FIRST_KEY,PANORAMA,FOCUS,UNLATCHED,isKey} from './content.js';
+import {screens,chapterPath,works,shots,FIRST_KEY,PANORAMA,FOCUS,UNLATCHED,isKey} from './content.js';
 
 // The last interval includes extraction, radial flight and settling. There
 // is no destination (or deceleration to zero) at the crossing.
@@ -14,7 +14,8 @@ export function parseLocation(path) {
   if(clean==='/work')return {step:FIRST_KEY,id:shots[0].id};
   if(['/contact','/scene/contact','/scene/release','/scene/terraces'].includes(clean))return {step:PANORAMA,id:0};
   const frame=screens.findIndex((v,i)=>chapterPath(i)===clean);
-  return {step:Math.min(FOCUS,Math.max(0,frame)),id:isKey(frame)?shots[frame-FIRST_KEY].id:notes[frame-FOCUS]?.beam??0};
+  if(screens[frame]?.contact)return {step:FOCUS,id:screens[frame].beam,contact:true};
+  return {step:Math.min(FOCUS,Math.max(0,frame)),id:isKey(frame)?shots[frame-FIRST_KEY].id:screens[frame]?.beam??0};
 }
 
 // Between the hanging lock and the release latch, a long jump is one
@@ -134,11 +135,12 @@ function advance(tw){
 
 // A branch change retraces the old sightline before choosing a new one.
 export class Travel {
-  constructor(step=0,id=0) {
+  constructor(step=0,id=0,contact=false) {
     this.step=step;
     this.dest=step;
     this.id=id;
     this.requested=id;
+    this.contact=this.requestedContact=contact;
     this.tween=null;
   }
   get jumping(){
@@ -151,23 +153,26 @@ export class Travel {
       return {release:this.step,latch:this.tween.latch};
     return this.step===clampToLock(this.step)?this.tween?.path:null;
   }
-  aim(dest,id=this.id,instant=false){
+  aim(dest,id=this.id,instant=false,contact=false){
     if(instant){
       this.step=this.dest=dest;
       this.id=this.requested=id;
+      this.contact=this.requestedContact=contact;
       this.tween=null;return;
     }
-    if(this.dest===dest && (dest!==FOCUS||id===this.requested))return;
-    this.dest=dest;this.requested=id;
+    if(this.dest===dest && (dest!==FOCUS||id===this.requested&&contact===this.requestedContact))return;
+    this.dest=dest;this.requested=id;this.requestedContact=contact;
     this.plan();
   }
   plan(){
     const initial=this.tween?.velocity||0;
     let stop=this.dest;
     if(this.step>PANORAMA){
-      if(this.dest!==FOCUS||this.id!==this.requested) stop=PANORAMA;
+      // Keep the outgoing caption until the eye is back in the hall.
+      if(this.dest!==FOCUS||this.id!==this.requested||this.contact!==this.requestedContact) stop=PANORAMA;
     }else{
       this.id=this.requested;
+      this.contact=this.requestedContact;
       if(this.step<PANORAMA && this.dest===FOCUS) stop=PANORAMA;
     }
     // A direct visit to the hall releases all pieces together. Keep

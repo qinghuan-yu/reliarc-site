@@ -1,5 +1,5 @@
-import {screens,works,links,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCUS,
-  isKey,pageFor,lockPin,shots,subjects,projectionAt} from './content.js';
+import {screens,works,links,workAt,chapterPath,frameName,FIRST_KEY,PANORAMA,FOCUS,CONTACT,
+  isKey,pageFor,lockPin,shots,projectionAt} from './content.js';
 import {Travel,Inspection,parseLocation,gestures} from './navigation.js';
 import {makePrint} from './print.js';
 
@@ -16,10 +16,10 @@ const readable=opacity=>{
 };
 const icon=name=>'<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
 const html=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const edition=works.map((w,i)=>w.slug+'@'+shots[i].tag).join(',');
+const edition=[...works.map((w,i)=>w.slug+'@'+shots[i].tag),...links.map(l=>l.slug+'@'+l.beam)].join(',');
 const restore=s=>s?.edition===edition&&s.route?s.route:parseLocation(location.pathname);
 let route=restore(history.state);
-const travel=new Travel(route.step,route.id);
+const travel=new Travel(route.step,route.id,route.contact);
 const inspection=new Inspection();
 const linkBeams=new Set(links.map(link=>link.beam));
 let world,ready=false,staticMode=false,paused=reduced.matches,dirty=true;
@@ -29,6 +29,7 @@ let windStart=reduced.matches?0:Math.random()*86400;
 let pendingPointer=null,inspectPointer=false;
 let showing=0,stageError=null,animation=0,previous=0;
 let resetWheel,kinetic=false,lastNotice=-1,exiting=false;
+let focusTarget=null;
 const markers=$('#objects'),verseLayer=$('#verses'),detail=$('#project-nav');
 const progress=value=>{
   showing=Math.min(100,value);
@@ -44,13 +45,13 @@ function setMotion(still){
   document.body.classList.toggle('paused',paused);
   if(!world)return;
   if(paused){
-    travel.aim(route.step,route.id,true);
+    travel.aim(route.step,route.id,true,route.contact);
     inspection.aim(route.work!==undefined,true);
     parallax=[0,0];drag=0;
   }
   redraw();
 }
-const routeFrame=r=>pageFor(r.step,r.id);
+const routeFrame=r=>pageFor(r.step,r.id,r.contact);
 function pathFor(r) {
   if(r.work!==undefined)return works[r.work].path;
   return chapterPath(routeFrame(r));
@@ -67,6 +68,9 @@ function navigate(extra,replace=false) {
 }
 function visit(next){
   const wasDetail=route.work!==undefined;
+  focusTarget=next.contact?'.destination:not([hidden]) h1':
+    route.contact&&next.step===PANORAMA?'#objects [data-beam="'+route.id+'"]':null;
+  if(ready&&(route.contact||next.contact))main.focus({preventScroll:true});
   route=next;exiting=false;
   const page=routeFrame(next);
   resetWheel?.();
@@ -82,7 +86,7 @@ function visit(next){
   $('.control').hidden=isDetail;
   const departure=caption(),previousMove=travel.tween;
   departure.reading=lastReading;
-  travel.aim(next.step,next.id,paused||staticMode);
+  travel.aim(next.step,next.id,paused||staticMode,next.contact);
   if(travel.tween&&travel.tween!==previousMove)travel.tween.departure=departure;
   if(isDetail)$('#close-work').focus({preventScroll:true});
   const title=(isDetail?works[next.work]:workAt(page))?.name||screens[page].title||frameName(page);
@@ -103,7 +107,7 @@ function go(i){
 function back(){
   if(route.work!==undefined){exit();return;}
   if(route.step===FOCUS){
-    if(route.depth&&route.parentPanorama)history.back();
+    if(route.depth&&route.parentPanorama)exit();
     else navigate({step:PANORAMA,id:travel.id,depth:0},true);
   }
 }
@@ -112,13 +116,18 @@ function step(d){
   // A long trackpad gesture must finish the return before another tenon
   // can be selected. The wheel handler also consumes the inertia tail.
   if(inspection.value>.04)return;
-  if(route.step>PANORAMA){if(d<0)back();return;}
+  if(route.step>PANORAMA){if(d<0||route.contact)back();return;}
+  if(travel.step>PANORAMA)return;
   const n=clamp(route.step+d,0,PANORAMA);
   if(n!==route.step)go(n);
 }
 function openWork(i){
   if(route.work!==undefined||travel.tween||workAt(routeFrame(route))!==works[i])return;
   navigate({work:i});
+}
+function openContact(id){
+  if(frame!==PANORAMA||travel.tween||markers.inert||!linkBeams.has(id))return;
+  navigate({step:FOCUS,id,contact:true,parentPanorama:true});
 }
 function setHover(id){
   if(frame===PANORAMA&&!linkBeams.has(id)||!detail.hidden)id=-1;
@@ -132,8 +141,15 @@ function setHover(id){
 function verse(i){
   const s=screens[i],item=workAt(i);
   if(!s.title)return '';
+  if(s.contact){
+    const mail=s.href.startsWith('mailto:');
+    const target=mail?' lang="en"':' target="_blank" rel="noopener noreferrer"';
+    return '<section class="verse note destination" data-verse="'+i+'" hidden><div class="short-copy">'+
+      '<h1 tabindex="-1"'+(/[a-z]/i.test(s.title)?' lang="en"':'')+'>'+html(s.title)+'</h1>'+
+      '<p>'+html(s.copy)+'</p><a class="destination-link"'+target+'>'+html(s.action)+' '+icon('external')+'</a></div></section>';
+  }
   const cls=i===0?'opening':i===2?'signature':isKey(i)?'project':'note';
-  const language=item||i===0?' lang="en"':'';
+  const language=item||i===0||i===2?' lang="en"':'';
   const number=item?.number||s.kicker;
   const kicker=s.kicker?'<div class="kicker"><b>'+html(number)+'</b><i></i>'+(item?html(s.kicker):'')+'</div>':'';
   const target=item?'data-work="'+(Number(number)-1)+'" href="'+item.path+'"':'';
@@ -160,13 +176,8 @@ function pin(id,at,alt,action,caption=alt){
   if(link){
     p.lang=/[a-z]/i.test(caption)?'en':'zh';
     p.href=action;
-    if(action.startsWith('mailto:')){
-      p.title=action.slice(7);
-      p.setAttribute('aria-description',p.title);
-    }else{
-      p.target='_blank';p.rel='noopener noreferrer';
-    }
-    p.lastChild.insertAdjacentHTML('beforeend',icon('external'));
+    p.setAttribute('aria-description','查看介绍');
+    p.lastChild.insertAdjacentHTML('beforeend',icon('arrow'));
   }else p.onclick=action;
   p.onfocus=()=>setHover(id);
   p.onblur=()=>setHover(-1);
@@ -182,6 +193,7 @@ function selectTick(n){
   }
 }
 function showFrame(n){
+  if(frame>=CONTACT)verseLayer.querySelector('.destination:not([hidden]) a').removeAttribute('href');
   frame=n;
   main.dataset.page=n;
   main.dataset.layout=isKey(n)?shots[n-FIRST_KEY].layout:'';
@@ -194,6 +206,7 @@ function showFrame(n){
   $('#next span').textContent=screens[n].cue||'';
   $('#next').setAttribute('aria-label',n<PANORAMA?'下一幕 · '+frameName(n+1):'下一幕');
   $('#back').hidden=n<FOCUS;
+  $('#ticks').hidden=n>=CONTACT;
   $('#credits').hidden=n!==PANORAMA;
   markers.setAttribute('aria-label',n===PANORAMA?'个人链接':'选择榫件');
   markers.replaceChildren();
@@ -202,7 +215,7 @@ function showFrame(n){
     const id=n-FIRST_KEY;
     pin(shots[id].id,shots[id].pin,'查看 '+works[id].name,()=>openWork(id),works[id].name);
   }
-  if(n===PANORAMA)links.forEach(({beam,label,href})=>pin(beam,0,label,href));
+  if(n===PANORAMA)links.forEach(({beam,label},i)=>pin(beam,0,label,chapterPath(CONTACT+i)));
   sizeMarkers();
 }
 function sizeMarkers(){
@@ -228,10 +241,10 @@ function caption(){
     const passing=leaving?source.passing:tw.stop!==travel.dest;
     return {n,d,passing,visibility:passing?0:readable(1-d*2.33)};
   }
-  const n=p>PANORAMA+.37?FOCUS+subjects[travel.id]:Math.min(PANORAMA,Math.round(p));
+  const n=p>PANORAMA+.37?pageFor(FOCUS,travel.id,travel.contact):Math.min(PANORAMA,Math.round(p));
   const d=Math.abs(p-Math.min(FOCUS,n));
   const passing=tw&&Math.round(tw.from)!==Math.min(n,FOCUS)&&travel.dest!==Math.min(n,FOCUS);
-  const visibility=passing?0:readable(1-d*(n>PANORAMA?2.7:2.33));
+  const visibility=passing?0:n>=CONTACT?readable((p-PANORAMA-.37)/.21):readable(1-d*(n>PANORAMA?2.7:2.33));
   return {n,d,passing,visibility};
 }
 // The lens spring is also the text clock. Both stacks are transparent
@@ -249,10 +262,23 @@ function readProject(n,t){
     part.style.setProperty('--reveal',show);
   }
 }
-let lastOpacity=-1,lastMarkerOpacity=-1,lastLegend=null;
+// Let the title arrive first, then the introduction and only then the
+// action. Reversing the camera unwinds the same sequence without timers.
+function readContact(n,blocked){
+  const stack=verseLayer.querySelector('.destination:not([hidden]) .short-copy');
+  const t=travel.step-PANORAMA;
+  stack.children[0].style.setProperty('--reveal',readable((t-.46)/.24));
+  stack.children[1].style.setProperty('--reveal',readable((t-.6)/.25));
+  stack.children[2].style.setProperty('--reveal',readable((t-.85)/.15));
+  const action=stack.lastElementChild;
+  if(blocked||t<1)action.removeAttribute('href');
+  else action.setAttribute('href',screens[n].href);
+}
+let lastOpacity=-1,lastMarkerOpacity=-1,lastLegend=null,lastStep=-1;
 function updateUI({n,d,passing,visibility},projection,reading){
   const tw=travel.tween;
-  if(n!==frame)showFrame(n);
+  const changed=n!==frame;
+  if(changed)showFrame(n);
   readProject(n,reading);
   const legend=projection?[screens[n].inscription,screens[n].legend].join('\n'):null;
   if(legend!==lastLegend){
@@ -267,6 +293,8 @@ function updateUI({n,d,passing,visibility},projection,reading){
   if(showMarkers!==lastMarkerOpacity)markers.style.opacity=lastMarkerOpacity=showMarkers;
   const blockText=visibility<.83||!!tw||(detail.hidden?reading>.09:reading<.82);
   const blockPins=!!tw||d>.048||!detail.hidden||showMarkers<.5;
+  if(n>=CONTACT&&(travel.step!==lastStep||kinetic!==!!tw||changed))readContact(n,blockText);
+  lastStep=travel.step;
   if(verseLayer.inert!==blockText)verseLayer.inert=blockText;
   if(markers.inert!==blockPins)markers.inert=blockPins;
   if(detail.hidden&&!passing&&d<.25){
@@ -286,7 +314,12 @@ function updateUI({n,d,passing,visibility},projection,reading){
     kinetic=busy;
     main.classList.toggle('moving',busy);
   }
-  const notice=frameName(n)+(detail.hidden?'':'，项目详情。向下滚动返回简介。');
+  if(!busy&&focusTarget){
+    if(document.activeElement===main||document.activeElement===document.body)
+      $(focusTarget)?.focus({preventScroll:true});
+    focusTarget=null;
+  }
+  const notice=frameName(n)+(n>=CONTACT?'，个人介绍。滚动返回全景。':detail.hidden?'':'，项目详情。向下滚动返回简介。');
   if(!busy&&notice!==lastNotice){
     lastNotice=notice;
     $('#guide').textContent=notice;
@@ -339,10 +372,11 @@ function tick(now) {
 function bind(){
   document.addEventListener('click',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button!==0)return;
-    const a=e.target.closest('[data-go],[data-work]');
+    const a=e.target.closest('[data-go],[data-work],a.pin');
     if(!a)return;
     e.preventDefault();
     if(a.hasAttribute('data-go'))go(Number(a.dataset.go));
+    else if(a.matches('a.pin'))openContact(Number(a.dataset.beam));
     else openWork(Number(a.dataset.work));
   });
   $('#close-work').onclick=exit;
@@ -355,7 +389,6 @@ function bind(){
       if(travel.tween)return false;
       const pin=start.closest('.pin');
       if(pin){
-        if(pin.matches('a'))return false; // native mailto, long press and link menus
         pin.click();
         return true;
       }
@@ -392,9 +425,8 @@ function bind(){
     const id=target(e);
     if(id<0)return false;
     if(frame===PANORAMA){
-      const link=markers.querySelector('a[data-beam="'+id+'"]');
-      if(!link||markers.inert)return false;
-      link.click();
+      if(!linkBeams.has(id))return false;
+      openContact(id);
     }
     else if(frame===2)go(FIRST_KEY);
     else if(isKey(frame)&&detail.hidden)openWork(frame-FIRST_KEY);
@@ -494,7 +526,7 @@ async function initialize(){
       const {makeStage}=await import('./stage.js');
       world=await makeStage(canvas,gl,()=>{report(loaded+=12);},entry?.start);
       canvas.addEventListener('webglcontextlost',e=>{
-        e.preventDefault();toPrint();travel.aim(route.step,route.id,true);redraw();
+        e.preventDefault();toPrint();travel.aim(route.step,route.id,true,route.contact);redraw();
       });
       canvas.addEventListener('webglcontextrestored',()=>location.reload());
     }catch(e){entry?.stop();loading.classList.remove('weaving');stageError=e;console.error(e);toPrint();}
@@ -529,8 +561,8 @@ async function initialize(){
       mode:main.dataset.mode,error:stageError?.message,work:route.work,
       paused,inspect:inspection.value,moving:!!travel.tween||inspection.moving,...world.position?.()}),
     point:(id,part)=>world.point(id,part),hit:(x,y)=>world.hit(x,y),
-    freeze:(p,id=0,s=1.6,over=-1,x=0,y=0,study=0)=>{
-      paused=true;parallax=[x,y];clock=s;windStart=0;travel.aim(p,id,true);setHover(over);
+    freeze:(p,id=0,s=1.6,over=-1,x=0,y=0,study=0,contact=false)=>{
+      paused=true;parallax=[x,y];clock=s;windStart=0;travel.aim(p,id,true,contact);setHover(over);
       inspection.aim(study,true);detail.hidden=!study;$('.control').hidden=!!study;draw();
     }
   };

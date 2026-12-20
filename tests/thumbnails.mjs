@@ -15,7 +15,7 @@ const active=assignSlots(projects);
 const extras=available.filter(s=>!active.includes(s))
   .map(s=>({slot:s.tag,slug:'slot-'+s.tag}));
 projects.push(...extras);
-const {screens,subjects,thumbnail,PANORAMA,FOCUS,FIRST_KEY,lockPin,shots:keys,notes,printKey}=
+const {screens,subjects,thumbnail,PANORAMA,FOCUS,CONTACT,FIRST_KEY,lockPin,shots:keys,notes,printKey}=
   await import('../site/content.js');
 for(const [i,s] of keys.entries()){
   library[s.tag]??=[projects[i].slug,notes[i].slug];
@@ -29,7 +29,8 @@ await once(server,'listening');
 const out=new URL('../site/views/',import.meta.url);
 // The two opening shots have no hit regions.
 const openingOnly=process.argv.includes('--opening');
-const shots=openingOnly?screens.slice(0,2):screens;
+// Personal introductions share the corresponding tenons' close-ups.
+const shots=screens.slice(0,openingOnly?2:CONTACT);
 // Format, central gate, full sensor. Include enough of the actual hall
 // around each gate for phone, tablet, desktop and 32:9 displays.
 const sizes=[['wide',1152,648,2240,932],['portrait',648,1350,864,1860],['square',900,1000,1160,1320]];

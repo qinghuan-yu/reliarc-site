@@ -31,6 +31,7 @@ test('All spare sockets can be allocated before the pinned works without changin
   assert.throws(()=>assignSlots([{slot:'y12'},{slot:'y12'}]),/duplicate/);
   assert.throws(()=>defineProjects([...projects,projects[0]]),/duplicate/);
   assert.throws(()=>defineProjects([{...projects[0],slug:'atrium'}]),/reserved/);
+  assert.throws(()=>defineProjects([{...projects[0],slug:'hugging-face'}]),/reserved/);
   for(const [i,s] of shots.entries()){
     const item=projects[i];
     assert.equal(lock.keys[i].tag,s.tag);

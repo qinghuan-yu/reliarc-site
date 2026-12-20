@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {server} from '../server.mjs';
 import {measureSilk} from './binding.mjs';
 import {available,assignSlots} from '../site/slots.js';
-import {works,links,shots,notes,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
+import {works,links,shots,notes,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS,CONTACT} from '../site/content.js';
 import {profile} from '../site/copy.js';
 
 const options={headless:true,args:['--enable-webgl','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']};
@@ -39,8 +39,8 @@ async function page(width,height,extra={}){
 async function noPanels(p){
   const old='.mast nav,#contact,#directory,#menu,#index,#shots,#works,#about,#find,#rest,#ambience,#choose,#next-work';
   assert.equal(await p.locator(old).count(),0);
-  assert.equal(await p.locator('a[href^="mailto:"]').count(),
-    Number(await p.locator('#journey').getAttribute('data-view')==='panorama'));
+  assert.equal(await p.locator('a[href^="mailto:"]').count(),Number(path(p)==='/scene/email'));
+  assert.equal(await p.locator('#objects a[target],#objects a[href^="http"],#objects a[href^="mailto:"]').count(),0);
   assert.equal(await p.locator('.mast .mark').isVisible(),true);
   assert.ok(!p.resources.some(url=>/^\/(portfolio|sound|score)\.js$|^\/views\/[^/]+\.webp$/.test(url)));
 }
@@ -71,11 +71,12 @@ async function clickAt(p,id){
 
 // Exercise the real controls and cancel just the external default action.
 // A test run must never send mail or open someone else's site.
-async function checkLinks(p,{touch=false,activate=false}={}){
+async function checkLinks(p,{touch=false,activate=false,hall=PANORAMA}={}){
   assert.equal(await p.locator('#objects').getAttribute('aria-label'),'个人链接');
   assert.equal(await p.locator('#objects button').count(),0);
   assert.equal(await p.locator('#credits').getAttribute('href'),'/credits.html');
   assert.equal(await p.locator('#objects a').count(),links.length);
+  assert.equal(await p.locator('.destination-link[href]').count(),0);
   const targets=await p.locator('#objects a').evaluateAll(async els=>{
     await document.fonts.ready;
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -92,10 +93,9 @@ async function checkLinks(p,{touch=false,activate=false}={}){
     });
   });
   for(const [i,t] of targets.entries()){
-    const {label,href,beam}=links[i];
+    const {label,slug,beam}=links[i];
     assert.ok(t.visible&&t.hit,JSON.stringify({t,size:p.viewportSize()}));
-    assert.deepEqual([t.label,t.href,t.id],[label,href,beam]);
-    assert.equal(t.target,href.startsWith('mailto:')?'':'_blank');
+    assert.deepEqual([t.label,t.href,t.id,t.target],[label,'/scene/'+slug,beam,'']);
     for(const other of targets.slice(i+1))
       assert.ok(t.right<=other.left||other.right<=t.left||t.bottom<=other.top||other.bottom<=t.top,
         JSON.stringify([t,other,p.viewportSize()]));
@@ -103,23 +103,44 @@ async function checkLinks(p,{touch=false,activate=false}={}){
   if(!activate)return;
   await p.evaluate(()=>{
     if(!window.openedLinks)document.addEventListener('click',e=>{
-      const a=e.target.closest('#objects a');
+      const a=e.target.closest('.destination-link[href]');
       if(a){e.preventDefault();window.openedLinks.push(a.getAttribute('href'));}
     },true);
     window.openedLinks=[];
   });
-  for(const {id} of targets){
+  const firstContact=CONTACT+2*(hall-PANORAMA);
+  for(const [i,{id,href}] of targets.entries()){
     const pin=p.locator('#objects a[data-beam="'+id+'"]');
+    const link=links[i],n=firstContact+i;
     if(touch)await pin.locator('span').tap();
+    else if(i%2)await pin.press('Enter');
     else await pin.locator('span').click();
+    await settled(p,n,href,hall+1);
+    assert.equal((await state(p)).id,id);
+    assert.deepEqual(await p.evaluate(()=>openedLinks),[]);
+    assert.equal(await p.locator('#objects .pin').count(),0);
+    assert.equal(await p.locator('#ticks').isVisible(),false);
+    const intro=p.locator('.destination:not([hidden])');
+    assert.equal(await intro.locator('h1').textContent(),link.label);
+    assert.equal(await intro.locator('p').textContent(),link.copy);
+    const action=intro.locator('a');
+    assert.equal(await action.getAttribute('href'),link.href);
+    assert.equal((await action.textContent()).trim(),link.action);
+    assert.equal(await action.getAttribute('target'),link.href.startsWith('mailto:')?null:'_blank');
+    if(touch)await action.tap();
+    else if(i%2){
+      await p.keyboard.press('Tab');
+      assert.ok(await action.evaluate(a=>document.activeElement===a));
+      await p.keyboard.press('Enter');
+    }else await action.click();
+    assert.deepEqual(await p.evaluate(()=>openedLinks.splice(0)),[link.href]);
+    if(touch)await p.tap('#back');
+    else if(i%2)await p.keyboard.press('Escape');
+    else await p.click('#back');
+    await settled(p,hall,'/scene/atrium',hall+1);
+    assert.equal(await p.locator('.destination-link[href]').count(),0);
+    assert.equal(await p.locator('#objects a').count(),links.length);
   }
-  const hrefs=links.map(c=>c.href);
-  assert.deepEqual(await p.evaluate(()=>openedLinks.splice(0)),hrefs);
-  for(const {id} of targets){
-    await p.locator('#objects a[data-beam="'+id+'"]').focus();
-    await p.keyboard.press('Enter');
-  }
-  assert.deepEqual(await p.evaluate(()=>openedLinks.splice(0)),hrefs);
   assert.equal(path(p),chapterPath(PANORAMA));
 }
 
@@ -143,6 +164,7 @@ async function checkNavigation(){
     }
     await settled(p,i);
     if(i===2){
+      assert.equal(await p.locator('.signature h1').textContent(),'Lab of Qing-UU');
       const before=(await state(p)).beams;
       await p.mouse.move(692,345);await p.mouse.down();
       await p.mouse.move(842,348,{steps:9});await p.mouse.up();
@@ -186,6 +208,71 @@ async function checkNavigation(){
   await p.keyboard.press('End');await settled(p,PANORAMA);
   await p.close();
   console.log('OK  single flight, wheel, drag, parallax, contact labels, keyboard and requests');
+}
+
+async function checkIntroductions(){
+  const p=await page(1366,768);
+  await enter(p,chapterPath(PANORAMA));
+  const hall=await state(p);
+  for(const [i,entry] of links.entries()){
+    const dest=CONTACT+i;
+    const pos=await p.evaluate(id=>{
+      // Click exposed geometry, avoiding both marker and text.
+      for(const part of [.72,-.7,.4,-.43,.85,-.82]){
+        const {x,y}=reliarc.point(id,part);
+        if(reliarc.hit(x,y)===id&&document.elementFromPoint(x*innerWidth,y*innerHeight)?.id==='stage')
+          return [x*innerWidth,y*innerHeight];
+      }
+    },entry.beam);
+    assert.ok(pos,entry.label+' needs an exposed hit area');
+    await p.evaluate(()=>{
+      window.pathFrames=[];
+      const record=()=>{
+        const {page,at,moving}=reliarc.state();
+        const stack=document.querySelector('.destination:not([hidden]) .short-copy');
+        const levels=stack?Array.from(stack.children,el=>+getComputedStyle(el).opacity):[];
+        const armed=!!document.querySelector('.destination-link[href]');
+        pathFrames.push({page,at,moving,levels,armed});
+        window.nextFrame=requestAnimationFrame(record);
+      };
+      record();
+    });
+    await p.mouse.click(...pos);
+    await p.waitForFunction(n=>{const t=reliarc.state().at-n;return t>.27&&t<.72;},PANORAMA);
+    const mid=await state(p);
+    assert.notDeepEqual(mid.eye,hall.eye);
+    assert.deepEqual(mid.beams,hall.beams);
+    assert.equal(mid.id,entry.beam);
+    await settled(p,dest);
+    const closeup=await state(p);
+    assert.deepEqual(closeup.beams,hall.beams);
+    assert.notDeepEqual(closeup.eye,mid.eye);
+    assert.notDeepEqual(closeup.direction,mid.direction);
+    assert.equal(await p.locator('.destination-link[href]').getAttribute('href'),entry.href);
+    await p.mouse.wheel(0,i%2?-120:120);
+    await settled(p,PANORAMA);
+    const frames=await p.evaluate(()=>{cancelAnimationFrame(nextFrame);return pathFrames;});
+    assert.ok(frames.some(f=>f.levels[0]>.6&&f.levels[1]<.4));
+    assert.ok(frames.some(f=>f.levels[1]>.7&&f.levels[2]===0));
+    assert.ok(frames.every(f=>[PANORAMA,dest].includes(f.page)),entry.label+' flashed a project');
+    assert.ok(frames.every(f=>!f.armed||!f.moving&&f.at===FOCUS&&f.levels[2]===1));
+  }
+  const hf=CONTACT+links.findIndex(l=>l.slug==='hugging-face');
+  const selector='#objects [href="'+chapterPath(hf)+'"]';
+  await p.click(selector);
+  await p.waitForFunction(n=>reliarc.state().at>n+.62,PANORAMA);
+  await p.goBack();await settled(p,PANORAMA);
+  await p.goForward();await settled(p,hf);
+  await p.reload();
+  await p.waitForFunction(()=>window.reliarc&&document.querySelector('#loading').hidden);
+  await settled(p,hf);
+  await p.keyboard.press('Escape');await settled(p,PANORAMA);
+  await enter(p,chapterPath(hf));
+  await settled(p,hf);
+  await p.click('#back');await settled(p,PANORAMA);
+  assert.deepEqual(p.resources.filter(url=>url.endsWith('.webp')&&!surfaces.includes(url)),[]);
+  await p.close();
+  console.log('OK  physical tenon picks, camera motion, staged introductions, turnarounds, history and reload');
 }
 
 async function checkOrbits(){
@@ -658,7 +745,7 @@ async function checkCatalogue(){
     await check(hall,'/scene/atrium');
     for(const [width,height] of [[320,568],[844,390],[390,844]]){
       await p.setViewportSize({width,height});
-      await checkLinks(p,{touch:true,activate:true});
+      await checkLinks(p,{touch:true,activate:true,hall});
       for(let i=0;i<27;i++)assert.equal((await point(p,i)).hit,i);
     }
     // Older closeups still accept bookmarks, but are not links in the hall.
@@ -739,7 +826,7 @@ async function checkFallback(){
   await plain.goto(base+'/');
   const contacts=await plain.locator('noscript nav a').evaluateAll(els=>
     els.map(a=>[a.textContent,a.getAttribute('href')]));
-  assert.deepEqual(contacts,links.map(({label,href})=>[label,href]));
+  assert.deepEqual(contacts,links.map(({label,slug})=>[label,'#read-'+slug]));
   assert.equal(await plain.locator('noscript h1').textContent(),'reliarc-site');
   assert.deepEqual(plain.resources.filter(url=>url.endsWith('.webp')),[thumbnail(2,'portrait')]);
   for(const [width,height] of [[320,568],[568,320],[768,940],[1366,768]]){
@@ -749,9 +836,18 @@ async function checkFallback(){
       return height>=44&&left>=0&&right<=innerWidth&&top>=0&&bottom<=innerHeight;
     }));
     assert.ok(usable,'Accessible contact list at '+width+'x'+height);
+    for(const {slug,label,href,copy} of links){
+      await plain.click('noscript nav a[href="#read-'+slug+'"]');
+      const intro=plain.locator('noscript section:target');
+      assert.equal(await intro.locator('h2').textContent(),label);
+      assert.equal(await intro.locator('p').textContent(),copy);
+      assert.equal(await intro.locator('a').first().getAttribute('href'),href);
+      assert.ok(await intro.locator('a').first().isVisible());
+      await intro.locator('a').last().click();
+    }
   }
   await plain.close();
-  console.log('OK  unavailable WebGL keeps navigation and text motion, no-script links match the hall');
+  console.log('OK  unavailable WebGL keeps navigation and text motion, no-script introductions match the hall');
 }
 
 // Exercise the reduced WebGL shaders separately from the stills used when
@@ -787,7 +883,7 @@ async function checkSoftware(){
 }
 
 try{
-  const suite=software?{software:checkSoftware}:{entry:checkEntry,resolution:checkResolution,navigation:checkNavigation,orbits:checkOrbits,works:checkWorks,touch:checkTouch,silk:checkSilk,fallback:checkFallback,catalogue:checkCatalogue};
+  const suite=software?{software:checkSoftware}:{entry:checkEntry,resolution:checkResolution,navigation:checkNavigation,introductions:checkIntroductions,orbits:checkOrbits,works:checkWorks,touch:checkTouch,silk:checkSilk,fallback:checkFallback,catalogue:checkCatalogue};
   for(const [name,check] of Object.entries(suite)){
     if(process.argv[2]&&name!==process.argv[2])continue;
     await check();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Travel,parseLocation,stepTime} from '../site/navigation.js';
-import {screens,chapterPath,works,FOCUS,PANORAMA,FIRST_KEY,subjects,pageFor,workAt,shots,notes} from '../site/content.js';
+import {screens,chapterPath,works,FOCUS,CONTACT,PANORAMA,FIRST_KEY,subjects,pageFor,workAt,shots,notes,links} from '../site/content.js';
 
 function finish(t){
   for(let i=0;t.tween&&i<1000;i++)t.tick(16.67);
@@ -10,14 +10,15 @@ function finish(t){
 }
 
 test('Every deep link resolves to its scene, project or branch',()=>{
-  assert.equal(screens.length,FOCUS+works.length+1);
+  assert.equal(screens.length,CONTACT+links.length);
+  assert.equal(CONTACT,FOCUS+works.length+1);
   assert.equal(new Set(screens.map(x=>x.slug)).size,screens.length);
   assert.equal(shots.length,works.length);
   for(let n=0;n<screens.length;n++){
     const r=parseLocation(chapterPath(n)+'/');
     assert.equal(r.step,Math.min(n,FOCUS));
-    assert.equal(r.id,shots[n-FIRST_KEY]?.id??notes[n-FOCUS]?.beam??0);
-    assert.equal(pageFor(r.step,r.id),n);
+    assert.equal(r.id,shots[n-FIRST_KEY]?.id??screens[n].beam??0);
+    assert.equal(pageFor(r.step,r.id,r.contact),n);
   }
   for(const [i,p] of works.entries()){
     assert.deepEqual(parseLocation(p.path),{step:FIRST_KEY+i,id:shots[i].id,work:i});
@@ -35,6 +36,38 @@ test('Every deep link resolves to its scene, project or branch',()=>{
   assert.deepEqual(parseLocation('/about'),{step:1,id:0});
   assert.deepEqual(parseLocation('/work'),{step:FIRST_KEY,id:shots[0].id});
   assert.equal(parseLocation('/missing').step,0);
+});
+
+test('Each personal introduction has its own address and keeps its lens on a reversal',()=>{
+  assert.equal(new Set(links.map(l=>l.beam)).size,links.length);
+  assert.equal(new Set(links.map(l=>l.href)).size,links.length);
+  assert.equal(links.find(l=>l.label==='Hugging Face').href,'https://huggingface.co/Qing-UU');
+  for(const [i,{beam,slug,copy,action,href}] of links.entries()){
+    assert.ok(copy&&action&&/^(https:\/\/|mailto:)/.test(href));
+    const n=CONTACT+i;
+    assert.equal(chapterPath(n),'/scene/'+slug);
+    assert.deepEqual(parseLocation(chapterPath(n)),{step:FOCUS,id:beam,contact:true});
+    assert.equal(workAt(n),undefined);
+    assert.notEqual(pageFor(FOCUS,beam),n);
+    const t=new Travel(PANORAMA);
+    t.aim(FOCUS,beam,false,true);t.tick(920);
+    const at=t.step;
+    assert.ok(at>PANORAMA&&at<FOCUS);
+    t.aim(PANORAMA,0);t.tick(100);
+    assert.ok(t.contact&&t.step<at&&t.id===beam);
+    t.aim(FOCUS,beam,false,true);finish(t);
+    assert.equal(pageFor(t.step,t.id,t.contact),n);
+    // Even the same physical piece must return to the hall when switching
+    // from a personal introduction to a saved project close-up.
+    t.aim(FOCUS,beam);
+    assert.equal(t.tween.stop,PANORAMA);
+    assert.ok(t.contact);
+    t.tick(t.tween.ms);
+    assert.equal(t.step,PANORAMA);
+    assert.ok(!t.contact);
+    finish(t);
+    assert.equal(pageFor(t.step,t.id,t.contact),FOCUS+subjects[beam]);
+  }
 });
 
 test('The site entry keeps its former socket and accepts saved URLs',()=>{

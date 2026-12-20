@@ -12,12 +12,13 @@ export const lockPin=[4,1];
 export const shots=assignSlots(works);
 export const pinAt=shots.map(s=>s.pin);
 export const isKey=n=>n>=FIRST_KEY && n<PANORAMA;
-export const links=contacts.map(({slot,...link})=>({
-  ...link,beam:sockets.find(s=>s.tag===slot).id
-}));
+export const links=contacts.map(({slot,...link})=>{
+  const {id,kind}=sockets.find(s=>s.tag===slot);
+  return {...link,beam:id,side:kind,title:link.label,contact:true};
+});
 
-// Keep old close-up URLs and their stills available to bookmarks. Only
-// the personal links above are interactive on the final hall itself.
+// A tenon can have two stories. Keep the old project addresses separate
+// from the personal destinations even when they share a camera rail.
 const byId=new Map(shots.map(({id},i)=>[id,i]));
 export const subjects=sockets.map(({id,subject})=>
   byId.get(id)??(subject===signature?works.length:byId.get(subject)??subject%works.length));
@@ -29,15 +30,17 @@ export const notes=[
   {beam:signature,slug:'signature',title:profile.signature,credit:true,label:'RELIARC',kicker:'RELIARC',side:3}
 ];
 
+export const CONTACT=FOCUS+notes.length;
+const contactPages=new Map(links.map(({beam},i)=>[beam,CONTACT+i]));
 export const screens=[
   {slug:'',label:'开篇',title:'reliarc-site',cue:'向下滚动'},
   {slug:'veins',label:'个人简介',inscription:profile.inscription,legend:profile.legend},
-  {slug:'lock',label:'悬锁',title:profile.signature,cue:'下滑抽榫'},
+  {slug:'lock',label:'悬锁',title:profile.lab,cue:'下滑抽榫'},
   ...works.map(({slug,name,kicker,copy},i)=>({
     slug,title:name,label:name,kicker,copy,cue:i===works.length-1?'展开全景':'继续下滑'
   })),
   {slug:'atrium',label:'个人链接'},
-  ...notes
+  ...notes,...links
 ];
 export const frameName=i=>screens[i].label;
 
@@ -48,12 +51,14 @@ export function projectionAt(step,page,passing=false){
   return Math.max(0,Math.min(1,(step-.856)/.13,(1.104-step)/.098));
 }
 export const chapterPath = i => i ? '/scene/' + screens[i].slug : '/';
-export const workAt = i => isKey(i) ? works[i-FIRST_KEY] : i>=FOCUS ? works[i-FOCUS] : undefined;
-export const pageFor = (step,id) => step===FOCUS?FOCUS+subjects[id]:step;
+export const workAt = i => isKey(i) ? works[i-FIRST_KEY] : i>=FOCUS&&i<CONTACT ? works[i-FOCUS] : undefined;
+export const pageFor = (step,id,contact=false) => step!==FOCUS?step:contact?contactPages.get(id):FOCUS+subjects[id];
 // Stills have no text. Identify the image by its physical socket, even
 // after renaming, adding or moving projects without running the exporter.
 export const printKey=n=>isKey(n)?shots[n-FIRST_KEY].tag:'lock';
 export function thumbnail(n,format=''){
-  const name=isKey(n)?library[printKey(n)][0]:shots[n-FOCUS]?library[shots[n-FOCUS].tag][1]:screens[n].slug||'opening';
+  const {slug,beam}=screens[n];
+  const name=isKey(n)?library[printKey(n)][0]:n<FOCUS?slug||'opening':
+    beam===signature?'signature':library[sockets[beam].tag][1];
   return '/views/'+(format?format+'/':'')+name+'.webp';
 }

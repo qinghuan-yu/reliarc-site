@@ -10,18 +10,26 @@ h1{font:600 clamp(42px,6vw,118px)/1.1 var(--roman);letter-spacing:.025em}
 p{margin:1.5em 0 1em;line-height:1.9;font-size:clamp(14px,1.25vw,24px);letter-spacing:.055em}
 p span{font:700 1.3em/1.4 var(--roman)}
 p span:after{content:" · "}
-nav{display:flex;flex-wrap:wrap;column-gap:1.3em;max-width:44vw;font-size:clamp(14px,1.15vw,22px)}
-nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--gold)}
-nav a[lang]{font:700 1.23em var(--roman)}
-nav a:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:.3em}
+nav,section{max-width:min(44vw,36em);font-size:clamp(14px,1.15vw,22px)}
+nav{display:grid;grid-template-columns:repeat(3,max-content);column-gap:1.45em}
+noscript a{display:inline-flex;align-items:center;min-height:44px;color:var(--gold)}
+noscript a[lang]{font:700 1.23em var(--roman)}
+noscript a:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:.3em}
+noscript section:not(:target),noscript:has(section:target)>:is(nav,p,h1){display:none}
+noscript h2{font-size:1.8em}
+noscript h2[lang]{font:600 2.35em var(--roman)}
+noscript section p{margin:1em 0 .5em}
+noscript section a:last-child{color:var(--milk);margin-left:1.3em}
 @media(max-aspect-ratio:6/5){
   body>noscript{align-content:start;padding-top:max(5svh,env(safe-area-inset-top));--photo:url(/views/portrait/lock.webp);
     background:linear-gradient(#0d1211ef,#0d1211d6 36%,transparent 55%),var(--photo) center/cover}
   h1{font-size:clamp(36px,11vw,85px)}
-  nav{max-width:100%;column-gap:.88em}
+  nav,section{max-width:100%;column-gap:.88em}
+  body>noscript:has(section:target){background-image:linear-gradient(#0d1211ef,#0d1211da 46%,transparent 78%),var(--photo)}
 }
 @media(min-aspect-ratio:2/3) and (max-aspect-ratio:6/5){body>noscript{--photo:url(/views/square/lock.webp)}}
-@media(max-width:810px) and (min-aspect-ratio:6/5){nav{max-width:48vw;column-gap:.76em}}
+@media(max-width:810px) and (min-aspect-ratio:6/5){nav,section{max-width:48vw;column-gap:.76em}}
+@media(max-width:310px){nav{grid-template-columns:repeat(2,max-content)}}
 @media(max-width:810px){
   p{margin:1em 0 .5em;line-height:1.7}
   p span{display:block}

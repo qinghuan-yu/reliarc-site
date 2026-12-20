@@ -1,6 +1,6 @@
 // Non-WebGL fallback. Each marker comes from the same camera that rendered
 // the corresponding still. No Three.js dependency in this path.
-import {PANORAMA,FOCUS,subjects,thumbnail,screens,printKey} from './content.js';
+import {PANORAMA,FOCUS,thumbnail,screens,printKey} from './content.js';
 import {wide,square,portrait} from './views/positions.js';
 
 // Keep the same breakpoint and framing as the live camera. The image
@@ -32,8 +32,7 @@ export function makePrint(view) {
     view.dataset.extend=imageW<.999?'x':imageH<.999?'y':'';
     view.style.backgroundColor=screens[page]?.side<2?'#e3e4dc':'#121c19';
   }
-  function draw({step,id,focus}){
-    const n=focus?FOCUS+subjects[id]:step;
+  function draw({page:n}){
     if(n!==page){page=n;resize();}
   }
   // CSS backgrounds don't participate in document.fonts.ready. Decode

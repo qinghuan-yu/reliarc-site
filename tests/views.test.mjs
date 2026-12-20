@@ -1,18 +1,24 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {wide,portrait,square} from '../site/views/positions.js';
+import {wide,portrait,square,library} from '../site/views/positions.js';
 import {stillFrame} from '../site/print.js';
-import {FIRST_KEY,PANORAMA,lockPin,shots,screens,subjects,thumbnail,printKey} from '../site/content.js';
-import {available} from '../site/slots.js';
+import {FIRST_KEY,PANORAMA,CONTACT,links,lockPin,shots,screens,subjects,thumbnail,printKey} from '../site/content.js';
+import {available,sockets,signature} from '../site/slots.js';
 import {getFrames,localPoint,project} from '../site/optics.js';
 import {makeLock} from '../site/joinery.js';
 
 const lock=makeLock({});
 async function checkImages(format,w,h){
   const paths=screens.map((_,i)=>thumbnail(i,format));
-  assert.equal(new Set(paths).size,screens.length);
-  for(const path of paths){
+  assert.equal(new Set(paths.slice(0,CONTACT)).size,CONTACT);
+  for(const [i,{beam,side}] of links.entries()){
+    const {tag,kind}=sockets[beam];
+    assert.equal(side,kind);
+    const name=beam===signature?'signature':library[tag][1];
+    assert.ok(paths[CONTACT+i].endsWith('/'+name+'.webp'));
+  }
+  for(const path of new Set(paths)){
     const data=await readFile(new URL('../site'+path,import.meta.url));
     assert.equal(data.toString('ascii',8,12),'WEBP',path);
     assert.equal(data.readUInt32LE(4)+8,data.length,path);
