@@ -1,0 +1,29 @@
+/* Loaded only when scripting is disabled. Use the existing hall renders. */
+#loading,#journey{display:none}
+html,body{height:auto;min-height:100%;overflow:auto}
+body{background:#111513}
+body>noscript{display:grid;align-content:center;min-height:100vh;min-height:100svh;
+  padding:8vh max(7vw,env(safe-area-inset-left));
+  background:linear-gradient(95deg,#0a100ff7,#0b110fd6 42%,transparent 71%),
+    url(/views/wide/lock.webp) center/cover}
+h1{font:600 clamp(42px,6vw,118px)/1.1 var(--roman);letter-spacing:.025em}
+p{margin:1.5em 0 1em;line-height:1.9;font-size:clamp(14px,1.25vw,24px);letter-spacing:.055em}
+p span{font:700 1.3em/1.4 var(--roman)}
+p span:after{content:" · "}
+nav{display:flex;flex-wrap:wrap;column-gap:1.3em;max-width:44vw;font-size:clamp(14px,1.15vw,22px)}
+nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--gold)}
+nav a[lang]{font:700 1.23em var(--roman)}
+nav a:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:.3em}
+@media(max-aspect-ratio:6/5){
+  body>noscript{align-content:start;padding-top:max(5svh,env(safe-area-inset-top));--photo:url(/views/portrait/lock.webp);
+    background:linear-gradient(#0d1211ef,#0d1211d6 36%,transparent 55%),var(--photo) center/cover}
+  h1{font-size:clamp(36px,11vw,85px)}
+  nav{max-width:100%;column-gap:.88em}
+}
+@media(min-aspect-ratio:2/3) and (max-aspect-ratio:6/5){body>noscript{--photo:url(/views/square/lock.webp)}}
+@media(max-width:810px) and (min-aspect-ratio:6/5){nav{max-width:48vw;column-gap:.76em}}
+@media(max-width:810px){
+  p{margin:1em 0 .5em;line-height:1.7}
+  p span{display:block}
+  p span:after{content:none}
+}

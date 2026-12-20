@@ -5,37 +5,37 @@ export const projects = defineProjects([
     name:'Pianalysis', slug:'pianalysis', repo:'Pianalysis', slot:'y12', noteSlug:'piano-room',
     kicker:'钢琴编曲', type:'MIDI + Harmony',
     copy:'给一段旋律配上钢琴伴奏。',
-    intro:'导入旋律，试听并调整和弦。再用同一组和弦生成不同的伴奏，听听左手的变化。'
+    intro:'先听旋律配上柱式和弦，再用同一组和弦生成几版伴奏，比较左手的节奏和走向。'
   },
   {
     name:'MCMer', slug:'mcmer', repo:'MCMer', slot:'y21', noteSlug:'models',
     kicker:'数学建模', type:'Vue + FastAPI',
     copy:'改一条约束，看看最优解怎么变。',
-    intro:'对照原题修改约束，重新求解。比较两次结果，看最优值为何从 23 降到 22。'
+    intro:'在整数规划示例中，把第二条约束改为 x ≤ 2。重新求解，对照两版结果，看看最优值为何从 23 降到 22。'
   },
   {
     name:'Dialograph', slug:'dialograph', repo:'Dialograph', slot:'x12', noteSlug:'notes',
     kicker:'对话分析', type:'Python + SQLite',
     copy:'从报告里的一句结论，回到聊天原文。',
-    intro:'在本地检索聊天记录。沿着报告里的引文回到对话现场，读一读支持或质疑这条结论的原话。'
+    intro:'沿着引文回看前后的消息。哪些原话支持这条判断？有没有被忽略的反例？'
   },
   {
     name:'Decision Arena', slug:'decision-arena', repo:'deconstruct', slot:'z10',
-    kicker:'决策工具', type:'FastAPI + SSE',
-    copy:'把同一个选择交给不同的智能体讨论。',
-    intro:'给出备选方案，让智能体相互提问、评估。回看讨论记录，找出它们在哪些条件上有分歧。'
+    kicker:'决策工具', type:'FastAPI + SQLite',
+    copy:'让不同角色的智能体审视同一份方案。',
+    intro:'先列出方案成立的前提，再分别质疑假设、评估执行难度。遇到分歧，可以逐条核对依据。'
   },
   {
     name:'Melody Annotator', slug:'melody-annotator', repo:'vue-piano', slot:'x02',
-    kicker:'旋律标注', type:'Vue + Tone.js',
-    copy:'在钢琴卷帘上校对 MIDI 主旋律。',
-    intro:'用 Skyline 算法提取旋律。边听边修正选中的音符，再把旋律和伴奏分别导出为 MIDI。'
+    kicker:'旋律标注', type:'Vue + Web Audio',
+    copy:'在钢琴卷帘上标出 MIDI 主旋律。',
+    intro:'按音高或音轨初选旋律，边听边校正。导出时，旋律和伴奏各占一条 MIDI 音轨。'
   },
   {
     name:'reliarc-site', slug:'reliarc-site', repo:'reliarc-site', slot:'z22',
     kicker:'个人主页', type:'Three.js + WebGL',
     copy:'把我的作品收进一把孔明锁。',
-    intro:'丝缕在铜梁上汇成山脊。沿着金纹拉远镜头，每抽出一根榫，就能看见一件作品。'
+    intro:'丝线汇成铜梁上的金纹。镜头拉远，露出整把锁。点选刻度，就能抽出对应的木榫或玉榫。'
   }
 ]);
 

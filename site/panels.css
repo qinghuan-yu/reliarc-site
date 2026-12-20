@@ -19,7 +19,8 @@
   #back{gap:.56em}
   #next{gap:.23em}
   #journey[data-mode="print"]:is([data-view="key"],[data-view="lock"]) #verses{
-    background:linear-gradient(to bottom,#0f1110c4,#151713c9 24%,transparent 46%)}
+    background:radial-gradient(ellipse 52% 20% at 8% 33%,#11131196,transparent),
+      linear-gradient(to bottom,#0f1110c4,#151713c9 24%,transparent 46%)}
   #journey[data-page] .verse .work-copy h1,#journey:is([data-layout="west"],[data-layout="east"],[data-layout="high"]) .project .short-copy h1{font-size:clamp(29px,min(9.92vw,6.8dvh),72px)}
   .repository{font-size:19px}
   .verse{width:86vw}
@@ -29,6 +30,7 @@
   #journey[data-view="key"] .verse,.project .work-copy{max-width:86vw}
   #ticks button{width:clamp(14px,4.5vw,32px)}
   #project-nav{font-size:13px}
+  #project-nav #close-work{gap:.23em}
   a.pin{--dia:18px;--gap:9px}
   a.pin span{font-size:clamp(16px,3.86vw,22px);letter-spacing:.015em}
   a.pin[lang=zh] span{font-size:clamp(13px,3.15vw,17px);letter-spacing:.06em;padding:.42em .7em}
@@ -63,7 +65,7 @@
   :root{--edge:5px;--gutter:3.66vw}
   #ticks{align-self:flex-end}
   #ticks button{height:25px}
-  .mast,.control{font-size:11px}
+  .mast,.control,#project-nav{font-size:11px}
   .mast .mark{font-size:15px}
   .verse h1,.signature h1,.note h1,#journey[data-side="3"] .note h1{font-size:7.8dvh}
   .opening h1{font-size:9.2dvh}

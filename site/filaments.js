@@ -45,11 +45,11 @@ vec3 depart(vec3 freePoint,float lane){
 varying vec3 optics;
 uniform float uFocal;
 uniform highp sampler2D uGuide;
-#ifdef SILK_FOCUS
-uniform float uPlane;
 uniform vec4 uCaption;
 uniform vec2 uGate;
 uniform float uMobile;
+#ifdef SILK_FOCUS
+uniform float uPlane;
 #endif
 #endif
 void main(){
@@ -75,7 +75,8 @@ void main(){
   // Contract through a tight turn instead of flipping a unit normal.
   up*=inversesqrt(.00084+dot(up,up));
   up=mix(vec3(0.,1.,0.),up,frame.w);
-  float phase=31.*t-uTime*1.06+seed*.68;
+  float gust=sin(8.8*t-uTime*(.15+.11*seed)+seed*17.27);
+  float phase=31.*t-uTime*1.06+seed*.68+frame.w*1.24*gust;
   float wave=sin(phase)+.39*sin(phase*2.13+seed*3.)+.19*cos(phase*3.29+seed*8.);
   float sweep=sin(20.*t-uTime*.67+seed*5.);
   float free=smoothstep(.01,.14,t)*(1.-smoothstep(.82,.994,t));
@@ -97,9 +98,14 @@ void main(){
     slope=twist*slope;
     off=twist*off+frame.w*(.97+.54*lift)*vec2(.49*curl+.25*lift,
       .56*cos(.87*eddy-.4*lift)+.19*sin(25.*t+seed*47.-uTime*.61));
-    // Softly limit the distance to the centreline near a keyway.
+    // Only a few fibres peel away at a time. Their swell moves down
+    // the length of the strand and the same fibres fold back into it.
+    float stray=smoothstep(.72,.98,seed)*smoothstep(-.62,.93,gust);
+    off+=stray*frame.w*free*vec2(1.78*lift+.65*curl,1.46*curl-.74*lift);
+    // The guide includes the clearance to the moving tenons all the way
+    // down. Do not release the outer fibres while a shaft is still turning.
     float r2=dot(off,off)*path.w*path.w/(guide.w*guide.w);
-    off*=mix(1.,inversesqrt(sqrt(1.+r2*r2)),frame.w);
+    off*=inversesqrt(sqrt(1.+r2*r2));
   }
   centre=path.xyz+path.w*(crosswise*off.x+up*off.y);
   // Leave the turning lock's outer corners inside a clear sphere.
@@ -143,12 +149,13 @@ void main(){
   grain=strength;
   #ifdef STREAM
   grain*=mix(1.,.857,frame.w)*smoothstep(.6,3.,-eye.z);
+  vec2 uv=.5+.5*vec2(1.,-1.)*c.xy*uGate/max(.2,c.w);
+  float shade=1.-smoothstep(.27,.96,length((uv-uCaption.xy)/vec2(.38,.49)));
+  shade=mix(shade,1.-smoothstep(.305+.052*uCaption.w,.51,uv.y),uMobile);
+  grain*=1.-.72*uCaption.z*shade*frame.w;
   #ifdef SILK_FOCUS
   float coc=abs(1.-uPlane/max(.2,-eye.z));
-  vec2 uv=.5+.5*vec2(1.,-1.)*c.xy*uGate/max(.2,c.w);
-  float shade=1.-smoothstep(.14,.94,length((uv-uCaption.xy)/vec2(.42,.56)));
-  shade=mix(shade,1.-smoothstep(.22,.48,uv.y),uMobile);
-  grain*=frame.w*(1.-.85*smoothstep(.12,.74,coc))*(1.-.85*uCaption.z*shade);
+  grain*=frame.w*(1.-.85*smoothstep(.12,.74,coc))*(1.-.82*uCaption.z*shade);
   #else
   grain*=1.-frame.w*.48;
   #endif
@@ -371,18 +378,19 @@ function pulse(shared,frame,beams) {
   return strands;
 }
 
-function braids(shared,small) {
+function braids(shared,small,beams) {
   const {trace,rnd,finish}=skein(shared,.39,.63,163,null,true);
   const mirrorIndex=[],fineIndex=[];
   const count=small?65:112,segments=small?144:232;
-  const courses=makeCourses(segments,true);
+  const courses=makeCourses(segments,true,beams);
   for(let bank=0;bank<2;bank++){
     const bodies=small?7:12,highlights=[];
     for(let i=-bodies;i<count;i++){
       const thread=(i+bodies)%6, satin=i<0;
       const gold=thread===2||thread===4&&i%3===0;
       const dx=rnd()-.5,h=rnd()-.5,phase=rnd()*TAU;
-      const guide=bank+(i%4===0?2:0);
+      // Use a stride independent of the material, focus and mirror samples.
+      const guide=bank+((i+bodies)%5===1?2:0);
       const curve=t=>{
         const knot=guide*(segments+1)+Math.round(t*segments);
         const swell=1+.41*Math.sin(17*t+.37*thread)+.18*Math.cos(37*t-.25*thread);
@@ -412,7 +420,9 @@ function braids(shared,small) {
     for(const {curve,gold,tone} of highlights)trace(curve,segments,4+Number(gold),1,-1,tone);
   }
   const stream=finish();
-  stream.material.uniforms.uGuide={value:courses.guide};
+  Object.assign(stream.material.uniforms,{
+    uGuide:{value:courses.guide},uCaption:shared.uCaption,uGate:shared.uGate,uMobile:shared.uMobile
+  });
   stream.renderOrder=2;
   function subset(index,mat){
     const geometry=new BufferGeometry();
@@ -427,8 +437,7 @@ function braids(shared,small) {
   // Reconstruct the near fibres at their own focus after the lens pass.
   const fine=subset(fineIndex,new ShaderMaterial({
     defines:{STREAM:1,SILK_FOCUS:1},uniforms:{...stream.material.uniforms,
-      uDepth:shared.uDepth,uPlane:shared.uPlane,uCaption:shared.uCaption,
-      uGate:shared.uGate,uMobile:shared.uMobile},
+      uDepth:shared.uDepth,uPlane:shared.uPlane},
     vertexShader,fragmentShader,transparent:true,depthTest:false,depthWrite:false,
     side:DoubleSide,forceSinglePass:true
   }));
@@ -458,7 +467,7 @@ function tail(shared,b,base) {
 
 export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,small)){
   const group=new Group();
-  const lifted=bridge(shared),{stream:silk,reflection,courses,fine}=braids(shared,small);
+  const lifted=bridge(shared),{stream:silk,reflection,courses,fine}=braids(shared,small,lock.beams);
   group.add(opening,lifted,silk);
   const cords=lock.keys.map(b=>{
     const thread=connecting(shared,b);group.add(thread);return thread;

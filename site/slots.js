@@ -23,7 +23,7 @@ export const compositions={
   side:{light:[.19,.27],lens:[.198,.16,-.065,.179,.088,.102]},
   west:{light:[.74,.67],lens:[-.207,.083,.15,.272,.095,-.061]},
   east:{light:[.2,.63],lens:[.196,.143,-.172,.264,-.106,-.08]},
-  high:{light:[.78,.29],lens:[-.272,.198,.133,.224,-.096,.075]}
+  high:{light:[.705,.301],lens:[-.272,.198,.133,.224,-.096,.075]}
 };
 
 // A stroke shapes travel along the guide, then turns the freed tenon

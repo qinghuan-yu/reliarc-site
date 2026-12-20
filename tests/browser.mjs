@@ -2,9 +2,10 @@ import {chromium} from 'playwright';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {server} from '../server.mjs';
-import {measureBinding} from './binding.mjs';
+import {measureSilk} from './binding.mjs';
 import {available,assignSlots} from '../site/slots.js';
-import {works,shots,notes,subjects,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
+import {works,links,shots,notes,chapterPath,thumbnail,FIRST_KEY,PANORAMA,FOCUS} from '../site/content.js';
+import {profile} from '../site/copy.js';
 
 const options={headless:true,args:['--enable-webgl','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']};
 const software=process.argv[2]==='software';
@@ -13,11 +14,11 @@ if(process.env.BROWSER!=='chromium')options.channel=process.env.BROWSER||'chrome
 const browser=await chromium.launch(options);
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
-const base=process.env.SHANHE_PREVIEW||'http://127.0.0.1:'+server.address().port;
+const base=process.env.RELIARC_PREVIEW||'http://127.0.0.1:'+server.address().port;
 const errors=[];
 const surfaces=['/art/bounce.webp','/art/bronze.webp','/art/jade.webp'];
 const media=/^\/media\/|\/film\.|\/preload\.js|media-manifest|\.(mp4|vtt|webm|mov)(?:$|\?)/i;
-const state=p=>p.evaluate(()=>shanhe.state());
+const state=p=>p.evaluate(()=>reliarc.state());
 const path=p=>new URL(p.url()).pathname;
 async function page(width,height,extra={}){
   const p=await browser.newPage({viewport:{width,height},...extra});
@@ -36,19 +37,21 @@ async function page(width,height,extra={}){
   return p;
 }
 async function noPanels(p){
-  const old='.mast nav,#contact,#directory,#menu,#index,#shots,#works,#about,#find,#rest,#ambience,[href^="mailto:"]';
+  const old='.mast nav,#contact,#directory,#menu,#index,#shots,#works,#about,#find,#rest,#ambience,#choose,#next-work';
   assert.equal(await p.locator(old).count(),0);
+  assert.equal(await p.locator('a[href^="mailto:"]').count(),
+    Number(await p.locator('#journey').getAttribute('data-view')==='panorama'));
   assert.equal(await p.locator('.mast .mark').isVisible(),true);
   assert.ok(!p.resources.some(url=>/^\/(portfolio|sound|score)\.js$|^\/views\/[^/]+\.webp$/.test(url)));
 }
 async function enter(p,url='/'){
   await p.goto(base+url+(url.includes('?')?'&':'?')+'inspect');
-  await p.waitForFunction(()=>window.shanhe&&document.querySelector('#loading').hidden);
+  await p.waitForFunction(()=>window.reliarc&&document.querySelector('#loading').hidden);
   assert.equal((await state(p)).loading,1);
 }
 async function settled(p,n,url=chapterPath(n),limit=FOCUS){
   await p.waitForFunction(([n,step])=>{
-    const s=shanhe.state();
+    const s=reliarc.state();
     return s.page===n&&s.at===step&&!s.moving;
   },[n,Math.min(n,limit)]);
   assert.equal(path(p),url);
@@ -56,8 +59,8 @@ async function settled(p,n,url=chapterPath(n),limit=FOCUS){
 }
 async function point(p,id,part=0){
   return p.evaluate(([id,part])=>{
-    const {x,y}=shanhe.point(id,part);
-    return {hit:shanhe.hit(x,y),x:x*innerWidth,y:y*innerHeight};
+    const {x,y}=reliarc.point(id,part);
+    return {hit:reliarc.hit(x,y),x:x*innerWidth,y:y*innerHeight};
   },[id,part]);
 }
 async function clickAt(p,id){
@@ -65,6 +68,61 @@ async function clickAt(p,id){
   assert.equal(hit,id);
   await p.mouse.click(x,y);
 }
+
+// Exercise the real controls and cancel just the external default action.
+// A test run must never send mail or open someone else's site.
+async function checkLinks(p,{touch=false,activate=false}={}){
+  assert.equal(await p.locator('#objects').getAttribute('aria-label'),'个人链接');
+  assert.equal(await p.locator('#objects button').count(),0);
+  assert.equal(await p.locator('#credits').getAttribute('href'),'/credits.html');
+  assert.equal(await p.locator('#objects a').count(),links.length);
+  const targets=await p.locator('#objects a').evaluateAll(async els=>{
+    await document.fonts.ready;
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    return els.map(a=>{
+      const span=a.querySelector('span');
+      const {left,right,top,bottom}=span.getBoundingClientRect();
+      const style=getComputedStyle(span);
+      const x=(left+right)/2,y=(top+bottom)/2;
+      const visible=Number(style.opacity)===1&&Number(getComputedStyle(a.parentNode).opacity)===1&&
+        left>=0&&right<=innerWidth&&top>=0&&bottom<=innerHeight;
+      return {label:span.textContent,href:a.getAttribute('href'),id:+a.dataset.beam,
+        visible,hit:document.elementFromPoint(x,y)?.closest('a')===a,target:a.target,
+        x,y,left,top,right,bottom};
+    });
+  });
+  for(const [i,t] of targets.entries()){
+    const {label,href,beam}=links[i];
+    assert.ok(t.visible&&t.hit,JSON.stringify({t,size:p.viewportSize()}));
+    assert.deepEqual([t.label,t.href,t.id],[label,href,beam]);
+    assert.equal(t.target,href.startsWith('mailto:')?'':'_blank');
+    for(const other of targets.slice(i+1))
+      assert.ok(t.right<=other.left||other.right<=t.left||t.bottom<=other.top||other.bottom<=t.top,
+        JSON.stringify([t,other,p.viewportSize()]));
+  }
+  if(!activate)return;
+  await p.evaluate(()=>{
+    if(!window.openedLinks)document.addEventListener('click',e=>{
+      const a=e.target.closest('#objects a');
+      if(a){e.preventDefault();window.openedLinks.push(a.getAttribute('href'));}
+    },true);
+    window.openedLinks=[];
+  });
+  for(const {id} of targets){
+    const pin=p.locator('#objects a[data-beam="'+id+'"]');
+    if(touch)await pin.locator('span').tap();
+    else await pin.locator('span').click();
+  }
+  const hrefs=links.map(c=>c.href);
+  assert.deepEqual(await p.evaluate(()=>openedLinks.splice(0)),hrefs);
+  for(const {id} of targets){
+    await p.locator('#objects a[data-beam="'+id+'"]').focus();
+    await p.keyboard.press('Enter');
+  }
+  assert.deepEqual(await p.evaluate(()=>openedLinks.splice(0)),hrefs);
+  assert.equal(path(p),chapterPath(PANORAMA));
+}
+
 async function checkNavigation(){
   const p=await page(1280,720);
   await enter(p);
@@ -78,7 +136,7 @@ async function checkNavigation(){
   for(let i=1;i<=PANORAMA;i++){
     await p.mouse.wheel(0,106);
     if(i===PANORAMA){
-      await p.waitForFunction(n=>{const s=shanhe.state();return s.at>n-.69&&s.at<n-.25;},i);
+      await p.waitForFunction(n=>{const s=reliarc.state();return s.at>n-.69&&s.at<n-.25;},i);
       const passing=await state(p);
       assert.ok(passing.moving);assert.equal(passing.aim,i);
       assert.equal(path(p),chapterPath(i));
@@ -98,13 +156,14 @@ async function checkNavigation(){
     }
   }
   assert.deepEqual(p.resources.filter(f=>f.startsWith('/art/')||f.endsWith('.webp')).sort(),surfaces);
+  assert.ok(!p.resources.includes('/plain.css'));
   assert.equal(await p.locator('video,audio').count(),0);
   const home=await state(p);
   assert.equal(home.beams.length,27);
   assert.equal(await p.locator('.mast nav').isVisible(),false);
   assert.equal(await p.locator('.mast .mark').isVisible(),true);
-  assert.equal(await p.locator('#choose').isVisible(),true);
-  for(let i=0;i<subjects.length;i++)assert.equal((await point(p,i)).hit,i);
+  await checkLinks(p,{activate:true});
+  for(let i=0;i<home.beams.length;i++)assert.equal((await point(p,i)).hit,i);
   await p.mouse.move(118,420);
   await p.waitForTimeout(685);
   const a=await point(p,1),b=await point(p,20);
@@ -113,41 +172,12 @@ async function checkNavigation(){
   const c=await point(p,1),d=await point(p,20);
   assert.ok(c.x-a.x>28&&a.y-c.y>5&&c.x-a.x>3*(d.x-b.x)&&d.x>b.x,'physical parallax');
   assert.deepEqual((await state(p)).beams,home.beams);
-  for(const id of [...new Set([...notes.map(n=>n.beam),18])]){
-    await clickAt(p,id);
-    await p.waitForFunction(n=>shanhe.state().at>n+.1&&shanhe.state().at<n+.9,PANORAMA);
-    const mid=await state(p);
-    assert.notDeepEqual(mid.eye,home.eye);
-    assert.deepEqual(mid.beams,home.beams);
-    assert.equal(mid.id,id);
-    const n=FOCUS+subjects[id];
-    await settled(p,n);
-    const selected=await state(p);
-    assert.deepEqual(selected.beams,home.beams);
-    assert.notDeepEqual(selected.direction,mid.direction);
-    assert.notDeepEqual(selected.eye,mid.eye);
-    if(n===FOCUS+works.length)assert.equal(await p.locator('.note:not([hidden]) a').getAttribute('href'),'/credits.html');
-    if(id===shots[0].id){
-      await p.click('.verse:not([hidden]) .open-project');await settled(p,n,works[0].path);
-      assert.deepEqual((await state(p)).eye,selected.eye);
-      await p.keyboard.press('Escape');await settled(p,n);
-      await p.keyboard.press('Escape');
-    }else if(id===shots[1].id)await p.goBack();
-    else if(id===2)await p.mouse.wheel(0,-125);
-    else await p.click('#back');
-    await settled(p,PANORAMA);
-    assert.deepEqual((await state(p)).beams,home.beams);
-  }
-  await clickAt(p,6);
-  await p.waitForFunction(n=>shanhe.state().at>n+.26,PANORAMA);
-  await p.keyboard.press('Escape');
+  // Unlabelled pieces remain scenery. Pointer parallax must not create
+  // a hidden project hotspot in the contact view.
+  await clickAt(p,18);
   await settled(p,PANORAMA);
-  await p.click('#choose');
-  assert.equal(await p.locator('#objects .show').count(),notes.length);
-  await p.locator('[data-select="'+shots[2].id+'"]').focus();
-  await p.keyboard.press('Enter');await settled(p,FOCUS+2);
-  await p.keyboard.press('Escape');await settled(p,PANORAMA);
-  assert.equal(await p.evaluate(()=>document.activeElement.dataset.select),String(shots[2].id));
+  assert.deepEqual(await p.evaluate(()=>openedLinks),[]);
+  await checkLinks(p);
   for(const key of ['m','/']){
     await p.keyboard.press(key);
     await settled(p,PANORAMA);
@@ -155,7 +185,7 @@ async function checkNavigation(){
   await p.keyboard.press('Home');await settled(p,0);
   await p.keyboard.press('End');await settled(p,PANORAMA);
   await p.close();
-  console.log('OK  single flight, wheel, drag, 27 picks, parallax, dolly, history, keyboard, removed navigation, request audit');
+  console.log('OK  single flight, wheel, drag, parallax, contact labels, keyboard and requests');
 }
 
 async function checkOrbits(){
@@ -168,7 +198,7 @@ async function checkOrbits(){
     await p.evaluate(()=>{
       window.motion=[];
       function record(){
-        const {page,at,aim,pulls,direction,moving}=shanhe.state();
+        const {page,at,aim,pulls,direction,moving}=reliarc.state();
         const expanded=document.querySelector('#journey').classList.contains('expanded');
         motion.push({page,at,aim,pulls,direction,moving,expanded});
         window.capture=requestAnimationFrame(record);
@@ -218,39 +248,59 @@ async function checkOrbits(){
   await trace(()=>tick(last),last);
   await p.click('.verse:not([hidden]) .open-project');
   await settled(p,last,works.at(-1).path);
-  await trace(()=>p.click('#next-work'),first,works[0].path);
-  await p.click('#close-work');await settled(p,last);
+  await p.mouse.wheel(0,124);await settled(p,last);
   await trace(()=>tick(first),first);
   await tick(last);
-  await p.waitForFunction(n=>shanhe.state().at>n+1,first);
+  await p.waitForFunction(n=>reliarc.state().at>n+1,first);
   await tick(first+2);
   await settled(p,first+2);
   assert.equal((await state(p)).pulls.filter(Boolean).length,1);
   await trace(()=>tick(PANORAMA),PANORAMA);
-  await clickAt(p,shots[2].id);
-  await settled(p,FOCUS+2);
+  await checkLinks(p);
   await trace(()=>tick(first),first);
   await tick(PANORAMA);
-  await p.waitForFunction(n=>shanhe.state().at>n+.02&&shanhe.state().at<n+.19,last);
+  await p.waitForFunction(n=>reliarc.state().at>n+.02&&reliarc.state().at<n+.19,last);
   await trace(()=>tick(first+3),first+3);
   await trace(()=>tick(PANORAMA),PANORAMA);
   await trace(()=>tick(first),first);
   await p.close();
-  console.log('OK  direct project moves, residual scroll after a click, wraparound, retargeting and atrium');
+  console.log('OK  direct project moves, residual scroll, inspection return, retargeting and atrium');
 }
 
 async function checkWorks(){
   const p=await page(1366,768);
   await enter(p,chapterPath(FIRST_KEY));
   const overview=await state(p);
-  await p.click('.verse:not([hidden]) .open-project');
-  await p.waitForFunction(()=>shanhe.state().inspect>.1&&shanhe.state().inspect<.9);
-  const closer=await state(p);
-  assert.notDeepEqual(closer.eye,overview.eye);
-  assert.deepEqual(closer.pulls,overview.pulls);
+  await p.evaluate(()=>{
+    window.lines=[];
+    function sample(){
+      const stack=document.querySelector('.verse:not([hidden]) .work-copy');
+      if(stack&&stack.getClientRects().length)
+        lines.push(Array.from(stack.children,el=>+getComputedStyle(el).opacity));
+      window.reading=requestAnimationFrame(sample);
+    }
+    sample();
+  });
   for(const [i,work] of works.entries()){
-    if(i)await p.click('#next-work');
-    await settled(p,FIRST_KEY+i,work.path);
+    const frame=FIRST_KEY+i;
+    if(i){
+      await p.mouse.wheel(0,121);
+      await settled(p,frame);
+    }
+    assert.equal(await p.locator('.verse:not([hidden]) .short-copy p').textContent(),work.copy);
+    await p.click('.verse:not([hidden]) .open-project');
+    if(i===0){
+      await p.waitForFunction(()=>reliarc.state().inspect>.1&&reliarc.state().inspect<.9);
+      const closer=await state(p);
+      assert.notDeepEqual(closer.eye,overview.eye);
+      assert.deepEqual(closer.pulls,overview.pulls);
+    }
+    await settled(p,frame,work.path);
+    if(i===0){
+      const fade=await p.evaluate(()=>{cancelAnimationFrame(reading);return lines;});
+      assert.ok(fade.some(row=>row[0]>.5&&row[3]<.4),'Details appear in reading order');
+      assert.deepEqual(fade.at(-1),[1,1,1,1]);
+    }
     const current=await state(p);
     assert.equal(current.inspect,1);
     assert.deepEqual(current.pulls.flatMap((v,j)=>v?[j]:[]),[i]);
@@ -260,18 +310,50 @@ async function checkWorks(){
     assert.equal(await detail.locator('p').textContent(),work.intro);
     assert.equal(await detail.locator('.repository').getAttribute('href'),work.source);
     assert.equal(await p.locator('video').count(),0);
+    assert.equal(await p.locator('.control').isVisible(),false);
+    assert.ok((await p.locator('#close-work').boundingBox()).x>p.viewportSize().width/2);
+    if(work.slug==='reliarc-site')assert.equal(await p.title(),work.name);
+    await p.mouse.wheel(0,125);
+    // The inertial tail lasts longer than the lens return.
+    if(!i)for(let j=0;j<26;j++){
+      await p.waitForTimeout(39);await p.mouse.wheel(0,40-j);
+    }
+    await settled(p,frame);
+    assert.equal((await state(p)).inspect,0);
+    assert.equal(await p.locator('.verse:not([hidden]) .short-copy h1').textContent(),work.name);
+    assert.deepEqual((await state(p)).pulls,current.pulls);
+    if(!i)await p.waitForTimeout(260);
   }
-  await p.click('#close-work');await settled(p,FIRST_KEY);
-  await p.click('.verse:not([hidden]) .open-project');await settled(p,FIRST_KEY,works[0].path);
-  await p.keyboard.press('Escape');await settled(p,FIRST_KEY);
+  await p.click('.verse:not([hidden]) .open-project');
+  await p.waitForFunction(()=>reliarc.state().inspect>.28&&reliarc.state().inspect<.96);
+  await p.mouse.wheel(0,108);
+  await settled(p,PANORAMA-1);
+  await p.click('.verse:not([hidden]) .short-copy h1 a');await settled(p,PANORAMA-1,works.at(-1).path);
+  await p.keyboard.press('Escape');await settled(p,PANORAMA-1);
   await enter(p,works[1].path);
+  await p.mouse.wheel(0,119);await settled(p,FIRST_KEY+1);
+  await p.click('.verse:not([hidden]) .open-project');await settled(p,FIRST_KEY+1,works[1].path);
+  await p.goBack();await settled(p,FIRST_KEY+1);
+  await p.goForward();await settled(p,FIRST_KEY+1,works[1].path);
   await p.click('#close-work');await settled(p,FIRST_KEY+1);
-  for(const [legacy,frame] of [['/work',FIRST_KEY],['/about',2],['/scene/contact',PANORAMA],['/contact',PANORAMA],['/scene/release',PANORAMA]]){
+  // A bookmark may already point at a close-up. Reuse the current
+  // composition, still animate the copy, and return to the same URL.
+  await enter(p,chapterPath(FOCUS));
+  const bookmark=await state(p);
+  await p.click('.verse:not([hidden]) .open-project');
+  await p.waitForFunction(()=>reliarc.state().inspect>.1&&reliarc.state().inspect<.9);
+  await settled(p,FOCUS,works[0].path);
+  assert.deepEqual((await state(p)).eye,bookmark.eye);
+  assert.equal(await p.locator('.verse:not([hidden]) .work-copy p').textContent(),works[0].intro);
+  await p.mouse.wheel(0,105);await settled(p,FOCUS);
+  assert.deepEqual((await state(p)).eye,bookmark.eye);
+  await enter(p,'/work/esp32-gif-player');await settled(p,PANORAMA-1,works.at(-1).path);
+  await p.keyboard.press('PageDown');await settled(p,PANORAMA-1);
+  for(const [legacy,frame] of [['/work',FIRST_KEY],['/about',1],['/scene/contact',PANORAMA],['/contact',PANORAMA],['/scene/release',PANORAMA],['/scene/terraces',PANORAMA]]){
     await enter(p,legacy);await settled(p,frame);
   }
-  await enter(p,'/scene/terraces');await settled(p,PANORAMA);
   await p.close();
-  console.log('OK ',works.length,'in-scene detail views, project links, deep links and legacy URLs');
+  console.log('OK ',works.length,'in-scene detail views, stagger, wheel return, reversal and deep links');
 }
 
 async function checkResolution(){
@@ -319,19 +401,18 @@ async function checkTouch(){
   assert.equal(site.mode,'webgl');
   assert.equal(await p.locator('.mast nav').isVisible(),false);
   for(let i=0;i<27;i++)assert.equal((await point(p,i)).hit,i);
-  for(const [i,{beam:id}] of notes.entries()){
-    const {x,y}=await point(p,id);
-    await p.touchscreen.tap(x,y);await settled(p,FOCUS+i);
-    assert.deepEqual((await state(p)).beams,site.beams);
-    await p.tap('#back');await settled(p,PANORAMA);
-  }
+  await checkLinks(p,{touch:true,activate:true});
+  await p.tap('#ticks [data-go="'+(PANORAMA-1)+'"]');await settled(p,PANORAMA-1);
+  await p.tap('.verse:not([hidden]) .open-project');await settled(p,PANORAMA-1,works.at(-1).path);
+  await contact('touchStart',578);
+  for(const y of [550,442,307,201])await contact('touchMove',y);
+  await contact('touchEnd');await settled(p,PANORAMA-1);
+  await p.tap('#ticks [data-go="'+PANORAMA+'"]');await settled(p,PANORAMA);
   await p.setViewportSize({width:844,height:390});
   await p.waitForFunction(()=>innerWidth>innerHeight);
-  await p.tap('[data-select="6"]');await settled(p,FOCUS+works.length);
-  assert.equal(await p.locator('.note:not([hidden]) a').getAttribute('href'),'/credits.html');
-  await p.tap('#back');await settled(p,PANORAMA);
+  await checkLinks(p,{touch:true,activate:true});
   await p.emulateMedia({reducedMotion:'reduce'});
-  await p.waitForFunction(()=>shanhe.state().paused);
+  await p.waitForFunction(()=>reliarc.state().paused);
   await p.tap('#ticks [data-go="2"]');await settled(p,2);
   await p.tap('#ticks [data-go="4"]');
   await settled(p,4);
@@ -385,7 +466,7 @@ async function checkEntry(){
   assert.ok((await p.evaluate(()=>sampleSilk())).centre>700);
   // A direct jump goes past the copper without projecting a stray title.
   await p.locator('#ticks [data-go="2"]').click();
-  await p.waitForFunction(()=>shanhe.state().at>.9);
+  await p.waitForFunction(()=>reliarc.state().at>.9);
   const passing=await state(p);
   assert.ok(passing.at<1.1&&passing.moving);
   assert.equal(passing.projection,0);
@@ -395,7 +476,7 @@ async function checkEntry(){
     const gl=document.querySelector('#stage').getContext('webgl2');
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     const read=t=>{
-      shanhe.freeze(t);
+      reliarc.freeze(t);
       const a=new Uint8Array(w*h*4);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);
       return a;
@@ -406,72 +487,75 @@ async function checkEntry(){
     return sum/(w*h);
   });
   assert.ok(change<.6,'The hall layer must not flash over the ink ('+change+')');
-  await p.evaluate(()=>shanhe.freeze(1));
-  assert.ok((await p.locator('#journey').getAttribute('aria-label')).endsWith('RELIARC'));
+  await p.evaluate(()=>reliarc.freeze(1));
+  assert.equal(await p.locator('#journey').getAttribute('aria-label'),'个人简介');
+  assert.equal(await p.locator('#journey').getAttribute('aria-description'),[profile.inscription,profile.legend].join('\n'));
   const projection=await p.evaluate(async()=>{
     const {makeInscription}=await import('/inscription.js');
     const {screens}=await import('/content.js');
-    const {wireAt}=await import('/metal.js');
     const {makeLock}=await import('/joinery.js');
     const {project,getFrames,apply,V}=await import('/optics.js');
     const {stillFrame}=await import('/print.js');
     const glyphs=await makeInscription(screens[1]);
     const {macro,groove}=makeLock({uInscription:{value:glyphs}});
-    const image=macro.part.children.find(m=>m.layers.isEnabled(3));
-    let luminous=true;
-    image.traverse(m=>{
-      luminous&&=m.material.transparent&&m.material.depthTest&&!m.material.depthWrite&&!m.layers.isEnabled(0);
-    });
-    const {source,position}=image.children.find(m=>m.isPoints).geometry.attributes;
-    let gap=0;
-    for(let i=0;i<source.count;i++){
-      const x=image.position.x+source.getX(i),y=image.position.y+source.getY(i);
-      gap=Math.max(gap,Math.min(...[-1,0,1].map(l=>Math.abs(y-wireAt(x,l)))));
-    }
-    const depths=Array.from({length:30},(_,i)=>{image.floatAt(i);return image.position.z;});
-    const lo=Math.min(...depths),hi=Math.max(...depths);
+    const planes=macro.part.children.filter(m=>m.layers.isEnabled(3));
+    const image=planes[0];
+    const {transparent,depthTest,depthWrite}=image.material;
+    const isolated=planes.length===1&&image.isMesh&&image.children.length===0&&
+      transparent&&depthTest&&!depthWrite&&!image.layers.isEnabled(0);
     const views=[1/3,.392,.462,.659,.66,1,1.2,1.201,16/9,32/9].flatMap(a=>{
       const {lens,width,height}=stillFrame(a,1);
       return [[getFrames(a,groove)[1],1,1],[getFrames(lens.width/lens.height,groove)[1],width,height]];
     });
-    let margin=1;
-    for(const z of [lo,hi])for(let i=0;i<position.count;i++){
-      const pt=apply(V(image.position.x+position.getX(i),image.position.y+position.getY(i),z),macro);
-      for(const [f,w,h] of views){
-        const {x,y}=project(f,pt);
-        margin=Math.min(margin,.5-Math.abs(x-.5)*w,.5-Math.abs(y-.5)*h);
+    // Project the actual edges of the three lines, ignoring transparent padding.
+    const {width:w,height:h,data}=glyphs.image;
+    const {width,height}=image.geometry.parameters;
+    let margin=1,lines=0,ink=false;
+    for(let row=0;row<h;row++){
+      const slice=data.subarray(row*w,(row+1)*w);
+      const start=slice.findIndex(v=>v>128);
+      if(start<0){ink=false;continue;}
+      if(!ink)lines++;
+      ink=true;
+      for(const col of [start,slice.findLastIndex(v=>v>128)]){
+        const pt=apply(V((col/w-.5)*width,(.5-row/h)*height,0).add(image.position),macro);
+        for(const [f,ax,ay] of views){
+          const {x,y}=project(f,pt);
+          margin=Math.min(margin,.5-Math.abs(x-.5)*ax,.5-Math.abs(y-.5)*ay);
+        }
       }
     }
     glyphs.dispose();
-    return {legend:screens[1].legend,luminous,margin,gap,lo,hi,count:source.count,parallel:image.quaternion.w===1};
+    return {isolated,margin,lines,z:image.position.z,parallel:image.quaternion.w===1};
   });
-  assert.equal(await p.locator('#journey').getAttribute('aria-description'),projection.legend);
-  const {lo,hi,margin,gap,luminous,count,parallel}=projection;
-  assert.ok(luminous&&parallel&&count>500&&gap<1e-6,JSON.stringify(projection));
-  assert.ok(margin>.035&&lo>.74&&hi<.8&&hi-lo>.01,JSON.stringify(projection));
+  const {isolated,margin,lines,z,parallel}=projection;
+  assert.ok(isolated&&parallel&&lines===3,JSON.stringify(projection));
+  assert.ok(margin>.035&&z>.469&&z<.6,JSON.stringify(projection));
   const stops=await p.evaluate(hall=>[0,.85,1,1.11,2,3,hall,hall+1,1.11,1,.85].map(step=>{
-    shanhe.freeze(step);
-    return [shanhe.state().projection,document.querySelector('#journey').hasAttribute('aria-description')];
+    reliarc.freeze(step);
+    return [reliarc.state().projection,document.querySelector('#journey').hasAttribute('aria-description')];
   }),PANORAMA);
   assert.deepEqual(stops,stops.map((_,i)=>i===2||i===9?[1,true]:[0,false]));
   await p.close();
-  console.log('OK  opening silk, continuous dark ground, floating lettering lit from three veins');
+  console.log('OK  opening silk, continuous dark ground, three lines floating parallel to the beam');
 }
 
 
 async function checkSilk(){
   const p=await page(1152,648,{reducedMotion:'reduce'});
   await enter(p);
-  const bound=await p.evaluate(measureBinding);
+  const {bound,sweeps}=await p.evaluate(measureSilk);
   assert.ok(bound.samples>12000&&bound.tail>500&&bound.slip<.0031,JSON.stringify(bound));
   console.log('OK  silk stays within its own groove as the wire lights up',bound);
+  for(const r of sweeps)assert.ok(!r.dragged&&r.checks>150000&&r.gap>.1,JSON.stringify(r));
+  console.log('OK  long silk stays independent of drag and clears the rotating shafts',sweeps);
   assert.equal(await p.locator('#loading.weaving').count(),0);
   assert.equal((await state(p)).mode,'webgl');
   const samples=await p.evaluate(hall=>{
     const canvas=document.querySelector('#stage');
     const gl=canvas.getContext('webgl2');
     function sample(step,seconds,left,top,w,h){
-      shanhe.freeze(step,0,seconds);
+      reliarc.freeze(step,0,seconds);
       const pixels=new Uint8Array(w*h*4);
       gl.readPixels(left,canvas.height-top-h,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       return pixels;
@@ -480,8 +564,8 @@ async function checkSilk(){
     // Sample each inside the bend with the camera fixed.
     const regions=[[0,32,253,285,215],[0,825,232,268,202],[hall,357,175,132,123],[hall,654,363,141,129]];
     return regions.map(([step,...region])=>{
-      const start=sample(step,1.6,...region),eye=shanhe.state().eye;
-      const next=sample(step,3.2,...region),moved=shanhe.state().eye;
+      const start=sample(step,1.6,...region),eye=reliarc.state().eye;
+      const next=sample(step,3.2,...region),moved=reliarc.state().eye;
       const repeat=sample(step,1.6,...region);
       let changing=0,noise=0;
       for(let i=0;i<start.length;i+=4){
@@ -502,7 +586,7 @@ async function checkSilk(){
       await new Promise(requestAnimationFrame);
       const errors=[];
       for(let i=2;i<focus+ids.length;i++){
-        shanhe.freeze(Math.min(focus,i),ids[i-focus]??0);
+        reliarc.freeze(Math.min(focus,i),ids[i-focus]??0);
         for(const el of document.querySelectorAll('.pin span,.verse:not([hidden]) .short-copy')){
           const r=el.getBoundingClientRect();
           if(r.left<-.5||r.right>innerWidth+.5||r.top<-.5||r.bottom>innerHeight+.5)
@@ -574,24 +658,15 @@ async function checkCatalogue(){
     await check(hall,'/scene/atrium');
     for(const [width,height] of [[320,568],[844,390],[390,844]]){
       await p.setViewportSize({width,height});
-      const blocked=await p.evaluate(async()=>{
-        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-        const errors=[];
-        for(let i=0;i<27;i++){
-          const {x,y}=shanhe.point(i);
-          const el=document.elementFromPoint(x*innerWidth,y*innerHeight);
-          const hit=el.closest('.pin')?.dataset.select??
-            (['stage','print'].includes(el.id)?shanhe.hit(x,y):-1);
-          if(Number(hit)!==i)errors.push([i,hit,el.outerHTML.slice(0,80),x*innerWidth,y*innerHeight]);
-        }
-        return errors;
-      });
-      assert.deepEqual(blocked,[],'Obscured tenon '+width+'x'+height+' '+JSON.stringify(blocked));
+      await checkLinks(p,{touch:true,activate:true});
+      for(let i=0;i<27;i++)assert.equal((await point(p,i)).hit,i);
     }
-    await p.focus('[data-select="'+spare[0].id+'"]');await p.keyboard.press('Enter');
+    // Older closeups still accept bookmarks, but are not links in the hall.
+    await enter(p,'/scene/test-0-note'+(simple?'?simple':''));
     await check(hall+1,'/scene/test-0-note');
     await p.tap('#back');await check(hall,'/scene/atrium');
-    await p.focus('[data-select="'+pinned[0].id+'"]');await p.keyboard.press('Enter');
+    await checkLinks(p);
+    await enter(p,'/scene/'+notes[0].slug+(simple?'?simple':''));
     await check(hall+1+free,'/scene/'+notes[0].slug);
     const files=p.resources.filter(url=>url.startsWith('/views/')&&url.endsWith('.webp'));
     if(simple)assert.ok(files.length>=rows.length);
@@ -614,11 +689,7 @@ async function checkFallback(){
   assert.equal(await p.locator('.mast nav').isVisible(),false);
   assert.ok(!p.resources.some(f=>f.includes('three.')||f.startsWith('/art/')));
   assert.ok(p.resources.includes(thumbnail(PANORAMA,'wide')));
-  for(const [i,{beam:id}] of notes.entries()){
-    assert.equal((await point(p,id)).hit,id);
-    await p.click('[data-select="'+id+'"]');await settled(p,FOCUS+i);
-    await p.click('#back');await settled(p,PANORAMA);
-  }
+  await checkLinks(p,{activate:true});
   for(const [width,height,format] of [[820,940,'square'],[360,740,'portrait']]){
     await p.setViewportSize({width,height});
     const path=thumbnail(PANORAMA,format);
@@ -630,11 +701,15 @@ async function checkFallback(){
       assert.ok(x>0&&x<width&&y>0&&y<height);
       assert.equal(hit,id);
     }
-    await p.click('[data-select="'+shots[1].id+'"]');await settled(p,FOCUS+1);
-    await p.click('#back');await settled(p,PANORAMA);
+    await checkLinks(p,{activate:true});
   }
   await p.click('#ticks [data-go="'+(PANORAMA-1)+'"]');await settled(p,PANORAMA-1);
-  await p.click('.verse:not([hidden]) .open-project');await settled(p,PANORAMA-1,works.at(-1).path);
+  await p.click('.verse:not([hidden]) .open-project');
+  await p.waitForFunction(()=>reliarc.state().inspect>.41&&reliarc.state().inspect<.94);
+  await settled(p,PANORAMA-1,works.at(-1).path);
+  const stills=p.resources.filter(url=>url.endsWith('.webp'));
+  await p.mouse.wheel(0,134);await settled(p,PANORAMA-1);
+  assert.deepEqual(p.resources.filter(url=>url.endsWith('.webp')),stills);
   await p.close();
   const still=await page(1152,648,{reducedMotion:'reduce'});
   const url=thumbnail(2,'wide');
@@ -660,7 +735,23 @@ async function checkFallback(){
   assert.equal(still.resources.filter(u=>u===url).length,1);
   assert.equal((await state(still)).page,2);
   await still.close();
-  console.log('OK  unavailable WebGL keeps navigation and content usable');
+  const plain=await page(320,568,{javaScriptEnabled:false});
+  await plain.goto(base+'/');
+  const contacts=await plain.locator('noscript nav a').evaluateAll(els=>
+    els.map(a=>[a.textContent,a.getAttribute('href')]));
+  assert.deepEqual(contacts,links.map(({label,href})=>[label,href]));
+  assert.equal(await plain.locator('noscript h1').textContent(),'reliarc-site');
+  assert.deepEqual(plain.resources.filter(url=>url.endsWith('.webp')),[thumbnail(2,'portrait')]);
+  for(const [width,height] of [[320,568],[568,320],[768,940],[1366,768]]){
+    await plain.setViewportSize({width,height});
+    const usable=await plain.locator('noscript nav a').evaluateAll(els=>els.every(el=>{
+      const {left,top,right,bottom,height}=el.getBoundingClientRect();
+      return height>=44&&left>=0&&right<=innerWidth&&top>=0&&bottom<=innerHeight;
+    }));
+    assert.ok(usable,'Accessible contact list at '+width+'x'+height);
+  }
+  await plain.close();
+  console.log('OK  unavailable WebGL keeps navigation and text motion, no-script links match the hall');
 }
 
 // Exercise the reduced WebGL shaders separately from the stills used when
@@ -674,7 +765,7 @@ async function checkSoftware(){
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     const image=new Uint8Array(w*h*4);
     const frames=[0,1,2,4,5,hall-.53,hall,hall+1].map(step=>{
-      shanhe.freeze(step,0,1.6);
+      reliarc.freeze(step,0,1.6);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,image);
       let min=255,max=0,energy=0;
       for(let i=1;i<image.length;i+=4*31){

@@ -90,7 +90,7 @@ test('All overview and detail lenses see the correct tip, including while moving
 
 test('All project and detail views keep the same silk around the entire lock',()=>{
   for(const [aspect,n] of [[16/9,232],[.46,144]]){
-    const courses=makeCourses(n),frames=getFrames(aspect,lock.groove);
+    const courses=makeCourses(n,true,lock.beams),frames=getFrames(aspect,lock.groove);
     const {data,width}=courses.guide.image;
     lock.layout(frames);courses.layout();
     let rest;

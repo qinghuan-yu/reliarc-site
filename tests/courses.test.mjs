@@ -7,9 +7,9 @@ import {Travel} from '../site/navigation.js';
 import {FIRST_KEY,PANORAMA,UNLATCHED} from '../site/content.js';
 
 const lock=makeLock({}),last=PANORAMA-1;
-function setup(aspect,n){
+function setup(aspect,n,split=false){
   const frames=getFrames(aspect,lock.groove),scale=roomScale(aspect);
-  const courses=makeCourses(n);
+  const courses=makeCourses(n,split,lock.beams);
   lock.layout(frames);courses.layout();
   const {data,width}=courses.guide.image;
   const point=(i,out=V())=>out.fromArray(data,4*i);
@@ -22,7 +22,7 @@ function setup(aspect,n){
 }
 
 test('Dragging or tilting the lock leaves the suspended current in the hall',()=>{
-  const {sample,data}=setup(16/9,232);
+  const {sample,data}=setup(16/9,232,true);
   sample(2);
   const start=lock.macro.pose.q.clone(),before=data.slice();
   for(const angle of [-1.73,.93,Math.PI]){
@@ -67,6 +67,36 @@ test('Gusts change the shape and spread of both arcs continuously without a shor
   assert.ok(bend.every(v=>v>.4)&&spread.every(v=>v>.06));
   at(0);
   assert.deepEqual(data,start);
+});
+
+test('The thinner veils cross the currents, reunite before release and separate again in reverse',()=>{
+  for(const [aspect,n] of [[16/9,232],[.46,144]]){
+    const {sample,point,data,width}=setup(aspect,n,true);
+    const stride=n+1;
+    assert.equal(width,4*stride);
+    const a=V(),b=V();
+    const range=[0,1].map(()=>({min:Infinity,max:0}));
+    for(let s=0;s<=90;s++){
+      sample(2,null,0,s);
+      for(const [k,r] of range.entries()){
+        const j=k*stride+Math.round(n*.55);
+        const gap=point(j,a).distanceTo(point(j+2*stride,b));
+        r.max=Math.max(r.max,gap);r.min=Math.min(r.min,gap);
+      }
+    }
+    for(const r of range)assert.ok(r.max>1&&r.min<.2,JSON.stringify(r));
+    const start=data.slice();
+    for(const f of [.25,.575,1,.4]){
+      const t=last+f;
+      sample(t,{release:t,latch:1});
+      for(let row=0;row<3;row++){
+        const i=row*width*4;
+        assert.deepEqual(data.subarray(i,i+width*2),data.subarray(i+width*2,i+width*4));
+      }
+    }
+    sample(2,null,0,90);
+    assert.deepEqual(data,start);
+  }
 });
 
 test('The two long arcs surround the lock on every side, above the plinth',()=>{

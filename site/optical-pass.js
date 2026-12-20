@@ -258,7 +258,10 @@ void main(){
     float sideLight=1.-smoothstep(.05,.482+.062*uCaption.w,sideDist);
     float taper=1.-smoothstep(.11+.19*uCaption.w,.972,radius);
     float shade=max(taper,sideLight*.71);
-    float high=1.-smoothstep(.256+.064*uCaption.w,.478+.05*uCaption.w,s.y);
+    // On short portrait screens the last link sits in the bright edge
+    // of the skylight. Extend the shadow only under that reading edge.
+    float edge=(1.-smoothstep(.18,.58,s.x))*(1.-.57*uCaption.w);
+    float high=1.-smoothstep(.266+.064*uCaption.w+.092*edge,.478+.05*uCaption.w+.03*edge,s.y);
     float mask=mix(shade,high,uMobile);
     col=mix(col,col*vec3(.316,.324,.303)+vec3(.014,.018,.013),uCaption.z*mask);
   }

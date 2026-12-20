@@ -45,7 +45,7 @@ function setMotion(still){
   if(!world)return;
   if(paused){
     travel.aim(route.step,route.id,true);
-    inspection.aim(route.work!==undefined&&isKey(route.step),true);
+    inspection.aim(route.work!==undefined,true);
     parallax=[0,0];drag=0;
   }
   redraw();
@@ -75,7 +75,9 @@ function visit(next){
   pendingPointer=null;setHover(-1);
   if(next.step!==2)dragging=false;
   const isDetail=next.work!==undefined;
-  inspection.aim(isDetail&&isKey(next.step),!ready||paused||staticMode);
+  // Text can still use the lens timing on a static background. A direct
+  // entry or an instant scene change must show the requested copy at once.
+  inspection.aim(isDetail,!ready||paused||staticMode&&next.step!==travel.step);
   detail.hidden=!isDetail;
   $('.control').hidden=isDetail;
   const departure=caption(),previousMove=travel.tween;
@@ -295,10 +297,11 @@ function draw(hoverResponse=1){
   const projection=projectionAt(travel.step,text.n,text.passing);
   const tw=travel.tween;
   const reading=tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.reading:
-    isKey(text.n)?inspection.value:Number(!detail.hidden);
+    workAt(text.n)?inspection.value:0;
   world.draw({step:Math.min(PANORAMA,travel.step),focus:Math.max(0,travel.step-PANORAMA),id:travel.id,
     hover:travel.tween?-1:hover,seconds:clock,windTime:clock+windStart,drag,mouseX:parallax[0],mouseY:parallax[1],
-    caption:text.visibility,page:text.n,projection,path:travel.orbit,expanded:reading,inspect:inspection.value,
+    caption:text.visibility,page:text.n,projection,path:travel.orbit,expanded:reading,
+    inspect:travel.step>PANORAMA?0:inspection.value,
     hoverResponse,moving:!!tw||dragging||inspection.moving});
   updateUI(text,projection,reading);
 }
@@ -331,7 +334,7 @@ function tick(now) {
     }
   }
   draw(paused?1:1-Math.exp(-dt*.017));dirty=false;
-  if(!animation&&!staticMode&&(!paused||travel.tween||drag))animation=requestAnimationFrame(tick);
+  if(!animation&&(inspection.moving||!staticMode&&(!paused||travel.tween||drag)))animation=requestAnimationFrame(tick);
 }
 function bind(){
   document.addEventListener('click',e=>{
@@ -521,7 +524,7 @@ async function initialize(){
   // reveal. Navigation and resize can still wake it immediately.
   if(!world.slow)redraw();
   reveal();
-  if(params.has('inspect'))window.shanhe={
+  if(params.has('inspect'))window.reliarc={
     state:()=>({page:frame,at:travel.step,aim:travel.dest,id:travel.id,loading:showing/100,
       mode:main.dataset.mode,error:stageError?.message,work:route.work,
       paused,inspect:inspection.value,moving:!!travel.tween||inspection.moving,...world.position?.()}),

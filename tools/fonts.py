@@ -21,6 +21,9 @@ def save(font, codes, name):
     sub.subset(font)
     if 'fvar' in font:
         instantiateVariableFont(font, {'wght': 700}, inplace=True)
+    # The original FandolSong Bold outlines are marked as weight 400.
+    # Keep the weight in the web subset consistent with the CSS face.
+    font['OS/2'].usWeightClass = 700
     font.flavor = 'woff2'
     assert codes <= set(font.getBestCmap())
     font.save(site / 'fonts' / name)
@@ -32,7 +35,7 @@ if song['name'].getDebugName(6) != 'FandolSong-Bold':
     raise ValueError('Use the original FandolSong Bold face.')
 coverage = set(song.getBestCmap())
 missing = needed - coverage
-save(song, (set(range(32, 127)) | needed | set(map(ord, '·—↗'))) & coverage, 'song.woff2')
+save(song, (set(range(32, 127)) | needed | set(map(ord, ' ·—↗≤'))) & coverage, 'song.woff2')
 if missing:
     print('Noto Serif SC fallback:', ''.join(map(chr, sorted(missing))))
     save(TTFont(sys.argv[2], recalcTimestamp=False), missing, 'song-extra.woff2')

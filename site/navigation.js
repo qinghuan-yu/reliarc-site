@@ -265,11 +265,14 @@ export function gestures(el,{available,step,go,back,jumping,rotate,tap}) {
   el.addEventListener('pointerdown',e=>{
     if(!available() || e.button!==0 || !e.isPrimary){origin=null;return;}
     swallow=false;origin=null;
-    if(e.target.closest('.mast,.control,.verse a,.verse button'))return;
-    origin={x:e.clientX,y:e.clientY,id:e.pointerId,drag:false,target:e.target};
+    const control=e.target.closest('[data-go],[data-work],#next,#back,#close-work');
+    if(e.target.closest('.mast,.control,#project-nav,.verse a,.verse button')&&
+      (!control||e.pointerType!=='touch'))return;
+    origin={x:e.clientX,y:e.clientY,id:e.pointerId,drag:false,target:e.target,
+      control,started:e.timeStamp};
   });
   el.addEventListener('pointermove',e=>{
-    if(!origin||e.pointerId!==origin.id)return;
+    if(!origin||origin.control||e.pointerId!==origin.id)return;
     const dx=e.clientX-origin.x,dy=e.clientY-origin.y;
     if(!origin.drag && Math.abs(dx)>8 && Math.abs(dx)>Math.abs(dy)*1.3 && rotate(0)) {
       origin.drag=true;el.setPointerCapture(e.pointerId);
@@ -279,12 +282,19 @@ export function gestures(el,{available,step,go,back,jumping,rotate,tap}) {
   function finish(e,abort=false){
     if(!origin||e.pointerId!==origin.id)return;
     const delta=origin.y-e.clientY;
-    if(origin.drag){rotate(null);swallow=true;}
+    const shortTap=!abort&&available()&&e.pointerType==='touch'&&e.timeStamp-origin.started<550&&
+      Math.hypot(delta,origin.x-e.clientX)<12;
+    // A swipe followed by history.back() can suppress the next click on
+    // touch devices. Dispatch internal actions once, on release. External
+    // anchors keep the browser's native click and long-press behaviour.
+    if(origin.control){
+      if(shortTap&&origin.control.isConnected&&!origin.control.closest('[hidden],[inert]')){
+        origin.control.click();swallow=true;
+      }
+    }else if(origin.drag){rotate(null);swallow=true;}
     else if(!abort && Math.abs(delta)>Math.max(29,Math.min(60,innerHeight*.05)) && Math.abs(delta)>Math.abs(origin.x-e.clientX)){
       step(Math.sign(delta));swallow=true;
-    }else if(!abort && available()&&e.pointerType==='touch'&&Math.hypot(delta,origin.x-e.clientX)<12){
-      // The first finger tap following a swipe can lack a synthetic click.
-      // Handle it once on release and consume a compatibility click if sent.
+    }else if(shortTap){
       swallow=tap(e,origin.target);
     }
     origin=null;

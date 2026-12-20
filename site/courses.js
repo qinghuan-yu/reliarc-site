@@ -68,20 +68,22 @@ function current(k,n){
     const end=(k?-5.19:-2.09)+(k?.67:.41)*wind(.71*clock+117);
     const tilt=1.43*wind(clock*.72+508);
     const bow=1.6*wind(clock*.73+172);
+    const splitStrength=split?1.04+.71*wind(clock*.94+584):0;
+    const extension=3.38+2.14*wind(clock+215);
     for(let i=0;i<=n;i++){
       const p=points[i],t=i/n;
       if(!freedom){p.copy(gate[i]);continue;}
       // A smaller veil samples a different part of each passing gust.
       // When the shear crosses zero the two braids meet, then trade sides.
-      const shear=split?1.04*wind(3.26*t+.86*clock+7):0;
+      const shear=splitStrength&&splitStrength*wind(3.26*t+.86*clock+7);
       const u=t*4.18-clock+shear,v=t*7.64+clock*.86-.74*shear;
       const a=lerp(start,end,t)+.154*wind(u+81)+.078*wind(v+322);
-      const air=2.91*wind(u+186)+2.04*wind(v+52);
+      const air=2.91*wind(u+186)+2.04*wind(v+52)+.81*shear;
       const reach=(k?t:1-t)**5;
-      const r=7.06+air+1.34*Math.cos(2.28*a+bow)+reach*(3.38+2.14*wind(clock+215));
+      const r=7.06+air+1.34*Math.cos(2.28*a+bow)+reach*extension;
       const rise=(k?3.86:-3.55)*Math.sin(a+(k?-.94:-.43)+tilt*.42);
       const wave=wind(1.16*u+121);
-      let y=rise+4.82*wave+2.31*wind(v+76)+tilt;
+      let y=rise+4.82*wave+2.31*wind(v+76)+tilt-.85*shear;
       // Pass under the front row, then over the right-hand slide. The
       // other bank rides over the left row. The back of the well is open.
       const front=k?0:smooth(.15,.61,a)*(1-smooth(1.02,1.58,a));
@@ -125,7 +127,7 @@ function clearance(point,delta){
 
 // Three RGBA rows for every guide. Columns hold the two main courses,
 // followed by the two thinner veils when requested.
-export function makeCourses(n,split=false){
+export function makeCourses(n,split=false,beams=[]){
   const land=floor.map(points=>samples(points,n));
   const drift=release.map((_,k)=>current(k,n));
   const banks=split?4:2;
@@ -134,6 +136,26 @@ export function makeCourses(n,split=false){
   const centre=Array.from({length:count},()=>V());
   const floating=Array.from({length:n+1},()=>V());
   const tangent=V(),lateral=V(),ground=V(),lastOrigin=V();
+  // During the release the occupied volume of each turning shaft fits
+  // inside a capsule. Measure its clearance once per guide knot, not
+  // once per strand. Outside the flight only the fixed slide axes matter.
+  const shafts=beams.map(b=>({pose:b.pose,axis:V(),half:b.long*.5}));
+  const delta=V();
+  function roomForSilk(point,limit){
+    // Circumscribed radius of a .938 square, with room for the bronze
+    // ends, the ribbon width and the chord between neighbouring knots.
+    const margin=.84;
+    const radius=limit+margin;
+    let nearest=radius*radius;
+    for(const {pose,axis,half} of shafts){
+      delta.subVectors(point,pose.p);
+      const d2=delta.lengthSq();
+      if(d2>(half+radius)**2)continue;
+      const axial=Math.abs(delta.dot(axis)),end=Math.max(0,axial-half);
+      nearest=Math.min(nearest,d2-axial*axial+end*end);
+    }
+    return Math.max(.06,Math.sqrt(Math.max(0,nearest))-margin);
+  }
   let landedScale=0;
   function across(points,i,out){
     const f=points[Math.min(i+1,n)],b=points[Math.max(i-1,0)];
@@ -149,6 +171,8 @@ export function makeCourses(n,split=false){
     const swell=smooth(0,.238,flight)*(1-smooth(.52,.89,flight));
     const radius=5.55+11.42*swell;
     const freedom=1-smooth(0,.246,flight);
+    const clearing=smooth(0,.065,flight)*(1-smooth(.78,.95,flight));
+    if(clearing)for(const shaft of shafts)shaft.axis.set(1,0,0).applyQuaternion(shaft.pose.q);
     for(let bank=0;bank<banks;bank++){
       const offset=bank*(n+1),k=bank%2;
       // Once gathered, both sets of strands share identical geometry.
@@ -165,8 +189,8 @@ export function makeCourses(n,split=false){
         // The high end lifts over the last open drawer before descending.
         const delay=k*.124*smooth(.7,1,t)*(1-smooth(.18,.44,flight));
         const sink=flight<=0?0:smooth(.049+.144*(1-t)+delay,.791+.156*(1-t),flight);
-        const spread=softMax(.16,.55+.395*wind(5.53*t+.127*seconds+529+431*bank)+
-          .21*wind(3.27*t-.192*seconds+236+761*bank),.19);
+        const spread=freedom?softMax(.16,.55+.395*wind(5.53*t+.127*seconds+529+431*bank)+
+          .21*wind(3.27*t-.192*seconds+236+761*bank),.19):.416;
         const p=centre[index].copy(floating[i]);
         if(sink)p.lerp(ground.copy(land[k][i]).multiplyScalar(scale).sub(origin),sink);
         if(swell){
@@ -176,7 +200,14 @@ export function makeCourses(n,split=false){
           p.multiplyScalar(softMax(radius,d,1.45*swell)/d);
         }
         data[4*index+3]=lerp(lerp(.416,spread,freedom),scale,sink);
-        data[4*(index+count)+3]=lerp(clearance(floating[i],tangent),2.17,sink);
+        // A loose end can widen gradually as it approaches the floor.
+        // When frame.w reaches zero the shader no longer needs a limit.
+        let space=2.17;
+        if(sink<1){
+          space=lerp(clearance(floating[i],tangent),space,sink)/Math.max(.05,1-sink);
+          if(clearing)space=lerp(space,roomForSilk(p,space),clearing);
+        }
+        data[4*(index+count)+3]=space;
         data[4*(index+2*count)+3]=1-sink;
       }
       for(let i=0;i<=n;i++){

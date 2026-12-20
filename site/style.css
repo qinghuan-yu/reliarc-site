@@ -58,7 +58,7 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 #journey[data-layout="above"]{--lit-x:75%;--lit-y:56%}
 #journey[data-layout="side"]{--lit-x:19%;--lit-y:27%}
 #journey[data-layout="west"]{--lit-x:74%;--lit-y:67%}
-#journey[data-layout="high"]{--lit-x:78%;--lit-y:29%}
+#journey[data-layout="high"]{--lit-x:70.5%;--lit-y:30.1%}
 #journey[data-layout="east"]{--lit-x:20%;--lit-y:63%}
 .verse{position:absolute;left:8vw;top:49%;transform:translateY(-50%);width:max-content;max-width:85vw;user-select:text}
 .verse h1{font-size:clamp(48px,4.9 * var(--unit),160px);font-weight:700;letter-spacing:.193em;line-height:1.28}
@@ -66,13 +66,14 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 .verse :is(p,h1,.kicker,a){pointer-events:auto}
 .work-copy,.expanded .short-copy,.expanded #objects{display:none}
 /* Fade and lift by the actual dolly position, even during a reversal. */
-.project :is(.short-copy,.work-copy)>*{
+.verse:is(.project,.note) :is(.short-copy,.work-copy)>*{
   opacity:var(--reveal,1);translate:0 calc((1 - var(--reveal,1)) * var(--travel,-9px))}
-.project .work-copy{--travel:14px}
+.work-copy{--travel:14px}
 .expanded .work-copy{display:block}
-#project-nav{position:absolute;bottom:var(--edge);left:var(--gutter);right:var(--gutter);display:flex;
-  justify-content:space-between;align-items:center;color:var(--milk);font-size:var(--micro);letter-spacing:.15em}
-#project-nav svg{height:1em;width:1.9em}
+#project-nav{position:absolute;bottom:max(var(--edge),env(safe-area-inset-bottom));
+  right:max(var(--gutter),env(safe-area-inset-right));z-index:3;
+  color:var(--milk);font-size:var(--micro);letter-spacing:.15em;text-shadow:0 1px 6px #0a100e8c}
+#project-nav #close-work{gap:.55em;margin-right:-.62em;text-shadow:inherit}
 .work-copy p{max-width:24em;text-wrap:balance}
 #journey .work-copy h1{font:600 clamp(36px,4.7 * var(--unit),135px)/1.05 var(--roman);letter-spacing:-.026em;margin:.18em 0 .22em}
 #journey .work-copy .kicker{font:600 clamp(13px,1.21 * var(--unit),29px)/1.2 var(--roman);letter-spacing:.08em}
@@ -139,7 +140,8 @@ svg{display:block;flex-shrink:0;width:1.43em;height:1.43em;stroke:currentColor;s
 .control>#next span,#credits{transition:opacity .19s}
 .moving .control>#next span,.moving #credits{opacity:0;pointer-events:none}
 #next svg{transform:rotate(90deg);animation:down 3.4s cubic-bezier(.35,.05,.19,1) infinite}
-#back svg,#close-work svg{transform:rotate(180deg)}
+#back svg{transform:rotate(180deg)}
+#close-work svg{transform:rotate(90deg)}
 #credits{font-size:.93em;letter-spacing:.12em;color:#eee4cd}
 #credits:hover{text-decoration:underline;text-underline-offset:.36em}
 @keyframes down{0%,65%,100%{translate:0 0}79%{translate:0 5px}}
