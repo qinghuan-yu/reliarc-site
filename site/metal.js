@@ -187,7 +187,7 @@ uniform float uFlightStart,uAspect,uFocal;
 ${inlay}
 ${skylight}
 ${forkInlay}
-uniform float uNight,uTime,uStep,uFocus,uHover,uSeed,uFlight,uChosen,uKey,uGlow,uStyle,uHalf;
+uniform float uNight,uTime,uStep,uFocus,uHover,uSeed,uFlight,uChosen,uKey,uGlow,uStyle,uHalf,uJoint;
 uniform vec4 uInk;
 uniform vec2 uPixels;
 
@@ -357,6 +357,9 @@ float thickness(vec3 ray){
   // Exit distance through the rectangular blank or into an open mortise.
   // The cuts span its full width, so only the x/y slab needs testing.
   vec3 d=(vec3(uHalf,.469,.469)-P*sign(ray))/max(abs(ray),vec3(.0001));
+  // The opaque metal joint stops transmission between jade and walnut.
+  if(uJoint>0.&&uStyle>=0.&&(uJoint-P.x)*ray.x>0.)
+    d.x=min(d.x,abs(uJoint-P.x)/max(.0001,abs(ray.x)));
   float exitAt=min(min(d.x,d.y),d.z);
   if(uStyle>=0.){
     vec2 inv=mix(vec2(-1.),vec2(1.),step(vec2(0.),ray.xy))/max(abs(ray.xy),vec2(.0001));
@@ -505,7 +508,7 @@ vec3 sleeve(vec3 c, float light, float wear){
   float lateral=abs(localN.y)>abs(localN.z)?P.z:P.y;
   vec2 p=abs(vec2(P.x,lateral));
   float aa=clamp(.56*max(fwidth(lateral),fwidth(P.x)),.0005,.087);
-  float margin=min(uHalf-p.x,.465-p.y);
+  float margin=min(uHalf-p.x,.488-p.y);
   float s=min(abs(margin-.061),abs(margin-.082));
   float relief=(1.-smoothstep(.001-aa,.006+aa,s))*min(1.,.007/aa);
   float bevel=(1.-smoothstep(.0,.004+aa,abs(s-.008)))*min(1.,.008/aa);
@@ -589,6 +592,7 @@ void main(){
     c+=vec3(.342,.329,.099)*thin*(.29+.64*vein)+vec3(.099,.11,.089)*smoothstep(.201,.51,jade.b);
     c+=.57*reflection+.84*edge;
     c*=ao;
+    if(uJoint>0.&&uStyle>=0.)c=chasing(c,gloss,ao);
   }else if(uKey<2.5){
     c=(vec3(.581,.401,.19)*(.31+.62*level)+.67*reflection+edge+bronze*.34)*ao;
     float px=max(.0001,max(fwidth(P.y),fwidth(P.z)));
@@ -807,6 +811,7 @@ void main() {
     c+=polished*(.161+.192*strip+.15*fresnel)*slip+softbox*.727;
     c+=vec3(.69,.777,.67)*rim*(.041+.148*sun+.168*broad+.086*cloud);
     c*=ao;
+    if(uJoint>0.&&uStyle>=0.)c=chasing(c,broad,ao);
   } else if(uKey<2.5){
     c=vec3(.539,.344,.126)*(.31+.57*lit)+polished*vec3(.51,.467,.34)*slip+
       specColor*(.038*upward+.104*broad+rim*.23);
@@ -946,13 +951,13 @@ export function createFinish(shared,b,cuts) {
   const vars={
     uCuts:{value:Array.from({length:3},(_,i)=>new Vector3(...(cuts[i]||[0,0,0])))},
     uFlight:{value:0},uHover:{value:0},uChosen:{value:0},
-    uSeed:{value:(b.id+1)*.391}
+    uSeed:{value:(b.id+1)*.391},uJoint:{value:b.heel?b.long*.5-b.heel:0}
   };
   const finish=(key,style=-1,length=b.long)=>new ShaderMaterial({
     uniforms:{...shared,...vars,uKey:{value:key},uStyle:{value:style},uHalf:{value:.5*length}},
     vertexShader,fragmentShader
   });
   return {vars,shaft:finish(b.jade?1:0,b.tag==='x22'?4:b.kind),
-    sleeve:finish(0,-2,.62),bronze:finish(0),jade:finish(1,-1,b.back),ring:finish(1,-1,.357),
+    heel:b.heel?finish(b.jade?0:1,b.kind):null,sleeve:finish(0,-2,.54),ring:finish(1,-1,.357),
     gold:finish(2),ochre:finish(3),inside:finish(4),seal:finish(5)};
 }

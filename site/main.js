@@ -72,9 +72,7 @@ function visit(next){
     route.contact&&next.step===PANORAMA?'#objects [data-beam="'+route.id+'"]':null;
   if(ready&&(route.contact||next.contact))main.focus({preventScroll:true});
   route=next;exiting=false;
-  const page=routeFrame(next);
   resetWheel?.();
-  selectTick(next.step);
   if(wasDetail)main.focus({preventScroll:true});
   pendingPointer=null;setHover(-1);
   if(next.step!==2)dragging=false;
@@ -89,8 +87,6 @@ function visit(next){
   travel.aim(next.step,next.id,paused||staticMode,next.contact);
   if(travel.tween&&travel.tween!==previousMove)travel.tween.departure=departure;
   if(isDetail)$('#close-work').focus({preventScroll:true});
-  const title=(isDetail?works[next.work]:workAt(page))?.name||screens[page].title||frameName(page);
-  document.title=title===screens[0].title?title:title+' · '+screens[0].title;
   redraw();
 }
 function exit(){
@@ -162,8 +158,6 @@ function verse(i){
   return '<section class="verse '+cls+'" data-verse="'+i+'" hidden><div class="short-copy">'+kicker+'<h1'+(i<FOCUS?language:'')+'>'+title+'</h1>'+text+credit+link+'</div>'+more+'</section>';
 }
 verseLayer.innerHTML=screens.map((_,i)=>verse(i)).join('');
-$('#ticks').innerHTML=screens.slice(0,FOCUS).map((_,i)=>
-  '<button data-go="'+i+'" data-caption="'+html(frameName(i))+'" aria-label="'+html(frameName(i))+'"></button>').join('');
 
 function pin(id,at,alt,action,caption=alt){
   const link=typeof action==='string';
@@ -185,13 +179,6 @@ function pin(id,at,alt,action,caption=alt){
   p.onpointerleave=()=>setHover(-1);
   markers.append(p);
 }
-function selectTick(n){
-  const target=Math.min(PANORAMA,n);
-  for(const el of $('#ticks').children){
-    if(+el.dataset.go===target)el.setAttribute('aria-current','step');
-    else el.removeAttribute('aria-current');
-  }
-}
 function showFrame(n){
   if(frame>=CONTACT)verseLayer.querySelector('.destination:not([hidden]) a').removeAttribute('href');
   frame=n;
@@ -201,12 +188,10 @@ function showFrame(n){
   main.dataset.side=screens[n].side??'';
   main.setAttribute('aria-label',frameName(n));
   $$('.verse').forEach(e=>{e.hidden=+e.dataset.verse!==n;});
-  if(!travel.tween)selectTick(n);
   $('#next').hidden=n>=PANORAMA;
   $('#next span').textContent=screens[n].cue||'';
   $('#next').setAttribute('aria-label',n<PANORAMA?'下一幕 · '+frameName(n+1):'下一幕');
   $('#back').hidden=n<FOCUS;
-  $('#ticks').hidden=n>=CONTACT;
   $('#credits').hidden=n!==PANORAMA;
   markers.setAttribute('aria-label',n===PANORAMA?'个人链接':'选择榫件');
   markers.replaceChildren();
@@ -341,6 +326,7 @@ function draw(hoverResponse=1){
   const reading=tw?.departure?.n===text.n&&tw.phase<.5?tw.departure.reading:
     workAt(text.n)?inspection.value:0;
   world.draw({step:Math.min(PANORAMA,travel.step),focus:Math.max(0,travel.step-PANORAMA),id:travel.id,
+    liveFocus:travel.contact&&!paused,
     hover:travel.tween?-1:hover,seconds:clock,windTime:clock+windStart,drag,mouseX:parallax[0],mouseY:parallax[1],
     caption:text.visibility,page:text.n,projection,path:travel.orbit,expanded:reading,
     inspect:travel.step>PANORAMA?0:inspection.value,
@@ -361,8 +347,9 @@ function tick(now) {
   if(!dragging)drag*=Math.exp(-dt*.0043);
   if(Math.abs(drag)<.0003)drag=0;
   const follow=1-Math.exp(-dt*.0044);
-  // Hold the current parallax during a focus move, including a reversal.
-  if(!paused&&travel.step<=PANORAMA&&travel.dest<=PANORAMA)
+  // The personal views share the hall's pointer filter in both directions.
+  // Only the bookmarked, fixed project close-ups retain their entry pose.
+  if(!paused&&(travel.contact||travel.step<=PANORAMA&&travel.dest<=PANORAMA))
     for(let i=0;i<2;i++)parallax[i]+=(cursor[i]-parallax[i])*follow;
   travel.tick(dt);
   inspection.tick(dt);

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Raycaster,Box3,PerspectiveCamera} from '../site/lib/three.module.min.js';
-import {V,apply,mainCamera,getFrames,focusCamera,project,localPoint,hallArrangement,keyGaps,mouth,mirrorEye,carriageAt,roomScale,orbitView} from '../site/optics.js';
+import {V,apply,mainCamera,getFrames,focusCamera,floatingLens,project,localPoint,hallArrangement,keyGaps,mouth,mirrorEye,carriageAt,roomScale,orbitView} from '../site/optics.js';
 import {floorLevel} from '../site/architecture.js';
 import {Travel} from '../site/navigation.js';
-import {FIRST_KEY,PANORAMA,lockPin,pinAt} from '../site/content.js';
+import {FIRST_KEY,PANORAMA,links,lockPin,pinAt} from '../site/content.js';
 import {makeLock} from '../site/joinery.js';
 
 const lock=makeLock({});
@@ -292,6 +292,36 @@ test('Closeups keep the complete rim of every tenon in frame and clear of the po
           const where=aspect+' / '+id+' / '+mx+','+my;
           assert.ok(p.x>.03&&p.x<.97&&p.y>.089&&p.y<.91,where+' rim outside');
           if(aspect<=1.2)assert.ok(p.y<.596,where+' caption obscured');
+        }
+      }
+    }
+  }
+});
+
+test('Personal views have real parallax and idle motion without crossing the copy',()=>{
+  for(const aspect of [1/3,...ratios,1.201,1.79,2.18]){
+    const base=cameraPath(aspect)[PANORAMA];
+    lock.pose(PANORAMA,-1,0,-1,0,0);
+    for(const {beam,slug} of links){
+      const {pose,long,kind}=lock.beams[beam];
+      const corners=[];
+      for(const sign of [-1,1])for(const y of [-.469,.469])for(const z of [-.469,.469])
+        corners.push(apply(V(sign*(long*.5+.041),y,z),pose));
+      const f=focusCamera(base,pose,long,kind,1);
+      const first=floatingLens(f,pose,long,1,0);
+      const next=floatingLens(f,pose,long,1,3);
+      assert.ok(first.p.distanceTo(next.p)>.01&&first.q.angleTo(next.q)>.005);
+      assert.equal(floatingLens(f,pose,long,.54,7,.5,-.5),f);
+      assert.ok(floatingLens(f,pose,long,.54001,7,.5,-.5).p.distanceTo(f.p)<1e-7);
+      for(const x of [-.5,.5])for(const y of [-.5,.5]){
+        for(let t=0;t<100;t+=2.5){
+          const view=floatingLens(f,pose,long,1,t,x,y);
+          const caption=aspect<=1.2?p=>p.y<.596:
+            kind<2?p=>p.x<(kind===0?.643:.615):p=>p.x>(kind===2?.369:.374);
+          for(const point of corners){
+            const p=project(view,point);
+            assert.ok(p.x>.03&&p.x<.97&&p.y>.089&&p.y<.91&&caption(p),slug+' at '+aspect+' / '+t);
+          }
         }
       }
     }

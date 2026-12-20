@@ -358,7 +358,7 @@ export function arrange(frame,coords,width,length,twist=0) {
 const closeups = [
   [.161,.329,.571,.682,.132],
   [.178,.69,.548,.214,.144],
-  [.835,.338,.4,.658,.126],
+  [.866,.338,.431,.658,.126],
   [.806,.7,.48,.192,.145],
 ];
 const mobileCloseups = [
@@ -397,6 +397,15 @@ export function focusCamera(base,pose,length,index,progress) {
     target[2]=target[0]+(target[2]-x0)*scale;
     target[4]*=scale;
   }
+  // Reserve room for both the pointer and the slow orbit. Keep the
+  // complete outline above the caption on a tall display.
+  const margin=widthBlend?.086:.068;
+  const centre=widthBlend?.5:index<2?.3:.714;
+  for(const i of [0,2]){
+    target[i]=lerp(target[i],centre,margin);
+    target[i+1]=lerp(target[i+1],widthBlend?.338:.5,margin);
+  }
+  target[4]*=1-margin;
   const wanted=1/(target[4]*aspect*2*tangent(fov));
   const end=endpoints(target,wanted,length,aspect,fov,lerp([.41,.39,.32,.45][index],.44,widthBlend));
   const axisWorld=V(1).applyQuaternion(pose.q);
@@ -424,6 +433,27 @@ export function focusCamera(base,pose,length,index,progress) {
   const p=pose.p.clone().addScaledVector(look,-radius);
   q.premultiply(Q().setFromUnitVectors(aimed.normalize(),head.sub(p).normalize()));
   return {p,q,aspect,fov};
+}
+
+// Let the approach flow into a small orbit about the end grain. Drive it
+// from the room clock, so stopping or reversing the dolly never resets it.
+// The near end follows the pointer more than the far end. The text stays
+// in the page's own coordinate system, independent of this lens.
+export function floatingLens(frame,pose,length,focus,seconds,mouseX=0,mouseY=0){
+  const weight=smooth(.54,1,focus);
+  if(!weight)return frame;
+  const {aspect,fov}=frame;
+  const head=localPoint(pose,length*.5);
+  const anchor=project(frame,head);
+  const x=.72*Math.sin(seconds*.37)+.28*Math.sin(seconds*.17+.91);
+  const y=.74*Math.cos(seconds*.43+.26)+.26*Math.sin(seconds*.21);
+  const pitch=.021*y-.047*mouseY;
+  const yaw=.028*x-.065*mouseX;
+  const q=frame.q.clone().multiply(turn(yaw*weight,pitch*weight,0));
+  const dx=(.008*x+.032*mouseX)*Math.min(1,1.72/aspect);
+  const dy=(.011*y+.034*mouseY)*(inPortrait(aspect)?.53:1);
+  const depth=anchor.d*(1-.014*Math.sin(seconds*.29+.48)*weight);
+  return cameraAt(head,q,depth,anchor.x+dx*weight,anchor.y+dy*weight,aspect,fov);
 }
 
 // Centre of the near face, centre of the far face, projected width. These

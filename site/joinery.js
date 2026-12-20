@@ -12,12 +12,11 @@ const quarter=Math.PI/2;
 // X, Y, Z beams occupy alternating lanes. No two orthogonal shafts share
 // the same lane on their common transverse axis.
 export function lattice() {
-  return sockets.map(({tag,id,kind,long,head,custom,stroke,gap,jade})=>{
+  return sockets.map(({tag,id,kind,long,head,custom,stroke,gap,jade,heel})=>{
     const {p:seat,q}=socketPose(tag);
     const p=V(-head+long*.5).applyQuaternion(q).add(seat);
     const key=shots.findIndex(s=>s.id===id),slot=key>=0;
-    const back=custom?3.765-(long-head):0;
-    return {tag,p,q,seat,head,kind,key,slot,custom,socket:mouth,long,back,id,
+    return {tag,p,q,seat,head,kind,key,slot,custom,socket:mouth,long,heel,id,
       jade,stroke,gap};
   });
 }
@@ -89,12 +88,11 @@ export const cutsByStyle=[
     [[.20,.95,.402],[1.45,.57,.39]],
     [[-1.89,.78,.45],[-.43,.83,.33]]
 ];
-function plank(length,cuts,bore,jade) {
+function plank(left,right,cuts,jade) {
   // A softened lapidary bevel catches the skylight on the solid jade.
   // Timber keeps the narrower arris of the individual mortises.
   const edge=jade?.043:bevel;
-  const e=half-edge, x=length*.5-edge;
-  const start=-x+(bore?.34:0),end=x;
+  const e=half-edge,start=left+edge,end=right-edge;
   const path=[[start,-e],[start,e]];
   for(const [at,w,h] of cuts){
     const a=at-w*.5+edge,b=at+w*.5-edge;
@@ -110,10 +108,9 @@ export function makeLock(uniforms) {
   const common={stud:collar(.15,0,.056,.009), plate:collar(.171,0,.012,.003),
     seal:collar(.451,0,.046,.008),jadeRing:collar(half,.197,.357,.012),
     lip:collar(.214,.168,.039,.006), inset:collar(.18,.165,.299,.004),
-    core:collar(.177,0,.024,.004), body:collar(.465,.439,.62,.005),
-    seat:collar(.502,.452,.06,.008), recessed:collar(.465,.427,.06,.006),
-    inner:collar(.46,.437,.46,.006),
-    base:collar(.455,0,.074,.007),rail:collar(.148,0,1,.006)};
+    core:collar(.177,0,.024,.004),joint:collar(.468,0,.054,.006),
+    body:collar(.488,.481,.54,.0015),rim:collar(.491,.474,.04,.003),
+    leaf:new T.BoxGeometry(.006,.474,.94)};
   const data=lattice();
   const beams=data.map(b=>{
     const part=new T.Group();group.add(part);
@@ -125,7 +122,12 @@ export function makeLock(uniforms) {
       parent.add(mesh);return mesh;
     }
     const bore=b.kind===3||b.tag==='z10';
-    const model=add(part,plank(b.long,cuts,bore,b.jade),mat.shaft);
+    const seam=-head-b.heel;
+    const model=add(part,plank(head+(bore?.34:0),seam-(b.heel?.026:0),cuts,b.jade),mat.shaft);
+    if(b.heel){
+      add(part,common.joint,mat.gold,seam);
+      add(part,plank(seam+.026,-head,[],!b.jade),mat.heel);
+    }
     const stud=side=>{
       const face=side*b.long*.5;
       add(part,common.plate,mat.inside,face+side*.003);
@@ -143,22 +145,17 @@ export function makeLock(uniforms) {
     }else if(b.tag==='y21')add(part,common.seal,mat.seal,head-.018);
     else if(!b.jade)stud(-1);
     if(!b.jade)stud(1);
-    let hull=null;
+    let hull=null,leaves;
     if(b.slot){
       hull=new T.Group();group.add(hull);
-      hull.position.copy(b.seat); hull.quaternion.copy(b.q);
-      add(hull,common.body,mat.sleeve,b.socket+.337);
-      add(hull,b.custom?common.seat:common.recessed,mat.gold,b.socket);
-      add(hull,common.inner,mat.ochre,b.socket+.216);
-      add(hull,common.base,mat.inside,b.socket+.505);
-      // The rail runs below even the deepest shoulder. In the closed
-      // lock the bronze sleeve no longer fills the jade's negative space.
-      const tail=b.long-b.head, from=b.socket+.525;
-      add(hull,common.rail,mat.bronze,(from+tail)*.5,-.269).scale.x=tail-from;
-      const stoneBack=b.tag==='x12'||b.jade&&b.tag!=='x02';
-      if(b.back)add(hull,collar(.46,0,b.back,.015),stoneBack?mat.jade:mat.bronze,tail+b.back*.5);
+      // The .938 shaft passes through the sleeve. Two hinged leaves
+      // fold flat against the inside walls while the slot is occupied.
+      add(hull,common.body,mat.sleeve,.31);
+      add(hull,common.rim,mat.gold,.02);
+      add(hull,common.rim,mat.gold,.60);
+      leaves=[add(hull,common.leaf,mat.inside),add(hull,common.leaf,mat.inside)];
     }
-    return {...b,part,mat,model,hull,pose:{p:part.position,q:part.quaternion},pull:0};
+    return {...b,part,mat,model,hull,leaves,pose:{p:part.position,q:part.quaternion},pull:0};
   });
   const keys=shots.map(s=>beams[s.id]);
   const macro=beams.find(b=>b.tag==='x22');
@@ -198,15 +195,10 @@ export function makeLock(uniforms) {
         // Linear bearings keep their exact axis until the tail clears
         // the lip. The eased stroke is monotone even on rapid redirects.
         pull=a*(1+bias*(1-a))*(seat+b.gap);
-        const free=smooth(.045,b.gap,pull-seat)*(1-smooth(0,.215,flight));
+        b.span=pull*(1-smooth(.035,.263,flight))-seat;
+        const free=smooth(.045,b.gap,b.span);
         b.inspect=free*inspect;
         roll=free*(turn+4*sweep*(1-free))+b.inspect*study;
-        // Withdraw the guides axially into the heart of the joint.
-        const stow=smooth(0,.258,flight);
-        b.hull.visible=stow<1&&(b.custom||pull>0);
-        b.hull.quaternion.copy(spin).multiply(b.q);
-        b.hull.position.copy(b.seat).applyQuaternion(spin).add(pivot);
-        b.hull.scale.x=1-.999*stow;
       }
       b.pull=pull;
       q.copy(spin).multiply(b.q);
@@ -214,6 +206,20 @@ export function makeLock(uniforms) {
       if(pull)p.add(delta.set(-pull,0,0).applyQuaternion(q));
       if(roll)q.multiply(torsion.setFromAxisAngle(shaft,roll));
       if(flight>0)release(b,flight);
+      if(b.hull){
+        // Stay at the socket as the drawer opens. On release, slide the
+        // sleeve back onto its own shoulder before any tumbling starts.
+        // The same equations apply in reverse and from a closed latch.
+        b.hull.position.set(b.long*.5+b.span,0,0).applyQuaternion(q).add(p);
+        b.hull.quaternion.copy(q);
+        if(roll)b.hull.quaternion.multiply(torsion.setFromAxisAngle(shaft,-roll));
+        const angle=quarter*(1-smooth(.04,.35,b.span));
+        for(let i=0;i<2;i++){
+          const side=i?1:-1,leaf=b.leaves[i];
+          leaf.rotation.z=-side*angle;
+          leaf.position.set(.551-.237*Math.sin(angle),side*(.475-.237*Math.cos(angle)),0);
+        }
+      }
       const light=b.mat.vars.uHover;
       light.value+=((hover===id?1:0)-light.value)*hoverResponse;
       b.mat.vars.uChosen.value=id===selected ? focus : 0;

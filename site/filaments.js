@@ -497,7 +497,7 @@ export function makeSilk(shared,lock,small,opening=makeWeave(shared,lock.macro,s
     shared.uThreadPower.value=0;
     for(let i=0;i<cords.length;i++){
       const b=lock.keys[i],c=cords[i];
-      const span=b.pull-b.long+b.head+b.socket;
+      const span=b.span;
       const fork=c.material.uniforms.uSpan;
       const power=(fork?smooth(.38,.72,span):smooth(-.09,.19,span))*(1-smooth(.024,.153,flight));
       c.level(power);

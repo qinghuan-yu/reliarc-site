@@ -34,7 +34,7 @@ export const projects = defineProjects([
     intro:'后端用 Skyline 算法选出每 50 毫秒内的最高音。旋律落到内声部时，可在钢琴卷帘上单独试听、框选纠正，再将旋律和伴奏分轨导出。'
   },
   {
-    name:'reliarc-site', slug:'reliarc-site', repo:'reliarc-site', slot:'z22',
+    name:'reliarc', slug:'reliarc', repo:'reliarc-site', slot:'z22',
     kicker:'个人主页', type:'Three.js + WebGL 2',
     copy:'用一把孔明锁串起所有作品的镜头。',
     intro:'展厅的 21 个可用榫位各有机位和运动轨迹。切换项目时，镜头直接转向目标，只收回原榫、抽出新榫。新增作品只需分配空榫位，沿用已有动画。'

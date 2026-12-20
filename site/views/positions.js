@@ -21,8 +21,8 @@ export const library={
     "melody-annotator-note"
   ],
   "z22": [
-    "reliarc-site",
-    "reliarc-site-note"
+    "reliarc",
+    "reliarc-note"
   ],
   "x00": [
     "slot-x00",

@@ -6,7 +6,7 @@
   .opening:after{bottom:calc(100% + 2.2dvh)}
   .signature,.project,.note,.verse:not(.opening){left:7vw!important;top:clamp(98px,15dvh,17vw + 63px)!important;transform:none}
   .signature h1,.note h1,#journey[data-side="3"] .note h1{font-size:clamp(31px,min(8.78vw,5.61dvh),78px)}
-  .signature h1{font-size:clamp(32px,min(10.86vw,7.87dvh),102px)}
+  .signature h1{font-size:min(10.45vw,7.87dvh,102px)}
   #journey[data-view="lock"] .verse.signature{top:22.5%!important}
   .verse h1+p{margin-top:1.18dvh}
   .verse p,.note p{font-size:clamp(13px,min(3.29vw,1.96dvh),22px);line-height:1.84;letter-spacing:.045em}
@@ -34,14 +34,11 @@
   .destination-link{margin-top:.48em;font-size:clamp(13px,min(3.34vw,1.92dvh),22px)}
   .destination-link[lang=en]{font-size:clamp(18px,min(4.85vw,2.43dvh),31px)}
   #journey[data-view="key"] .verse,.project .work-copy{max-width:86vw}
-  #ticks button{width:clamp(14px,4.5vw,32px)}
   #project-nav{font-size:13px}
   #project-nav #close-work{gap:.23em}
   a.pin{--dia:18px;--gap:9px}
   a.pin span{font-size:clamp(16px,3.86vw,22px);letter-spacing:.015em}
   a.pin[lang=zh] span{font-size:clamp(13px,3.15vw,17px);letter-spacing:.06em;padding:.42em .7em}
-  #ticks:has(>:nth-child(13)) button{height:25px}
-  #ticks:has(>:nth-child(16)){max-width:calc(100% - 7em)}
 }
 @media(max-aspect-ratio:6/5) and (min-aspect-ratio:2/3) {
   #journey .verse:not(.opening,.note){top:13.4%!important}
@@ -54,7 +51,6 @@
   .mast{font-size:12px}
   .mast .mark{font-size:15px}
   .verse p,.note p{font-size:12px}
-  .control:has(#ticks>:nth-child(16)){bottom:5px}
 }
 @media(max-aspect-ratio:6/5) and (max-height:730px){
   #journey[data-page] .verse.project,#journey[data-page] .verse.signature{top:max(62px,12.8%)!important}
@@ -69,8 +65,6 @@
 }
 @media(max-height:535px) and (min-aspect-ratio:6/5){
   :root{--edge:5px;--gutter:3.66vw}
-  #ticks{align-self:flex-end}
-  #ticks button{height:25px}
   .mast,.control,#project-nav{font-size:11px}
   .mast .mark{font-size:15px}
   .verse h1,.signature h1,.note h1,#journey[data-side="3"] .note h1{font-size:7.8dvh}

@@ -7,7 +7,7 @@ const bindingBias=1.24;
 
 export function parseLocation(path) {
   const clean=path.replace(/\/+$/,'')
-    .replace(/^\/(work|scene)\/esp32-gif-player(-note)?$/,'/$1/reliarc-site$2');
+    .replace(/^\/(work|scene)\/(?:esp32-gif-player|reliarc-site)(-note)?$/,'/$1/reliarc$2');
   const work=works.findIndex(p=>p.path===clean);
   if(work>=0) return {step:FIRST_KEY+work,id:shots[work].id,work};
   if(clean==='/about')return {step:1,id:0};
@@ -242,7 +242,7 @@ export function gestures(el,{available,step,go,back,jumping,rotate,tap}) {
     lastWheel=now;
     if(rest>220){total=0;consumed=false;}
     // After a quiet gap, a deliberate new stroke can still redirect a
-    // long trip. Ticks and keys can take over at any time.
+    // long trip. Keyboard controls can take over at any time.
     if(jumping()&&now-selectedAt<420)consumed=true;
     if(consumed)return;
     if(Math.sign(total)!==Math.sign(d))total=0;

@@ -15,6 +15,7 @@ const browser=await chromium.launch(options);
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
 const base=process.env.RELIARC_PREVIEW||'http://127.0.0.1:'+server.address().port;
+const siteTitle='reliarc//personal-node';
 const errors=[];
 const surfaces=['/art/bounce.webp','/art/bronze.webp','/art/jade.webp'];
 const media=/^\/media\/|\/film\.|\/preload\.js|media-manifest|\.(mp4|vtt|webm|mov)(?:$|\?)/i;
@@ -37,8 +38,9 @@ async function page(width,height,extra={}){
   return p;
 }
 async function noPanels(p){
-  const old='.mast nav,#contact,#directory,#menu,#index,#shots,#works,#about,#find,#rest,#ambience,#choose,#next-work';
+  const old='.mast nav,#ticks,#contact,#directory,#menu,#index,#shots,#works,#about,#find,#rest,#ambience,#choose,#next-work';
   assert.equal(await p.locator(old).count(),0);
+  assert.equal(await p.title(),siteTitle);
   assert.equal(await p.locator('a[href^="mailto:"]').count(),Number(path(p)==='/scene/email'));
   assert.equal(await p.locator('#objects a[target],#objects a[href^="http"],#objects a[href^="mailto:"]').count(),0);
   assert.equal(await p.locator('.mast .mark').isVisible(),true);
@@ -121,7 +123,6 @@ async function checkLinks(p,{touch=false,activate=false,hall=PANORAMA}={}){
     assert.equal((await state(p)).id,id);
     assert.deepEqual(await p.evaluate(()=>openedLinks),[]);
     assert.equal(await p.locator('#objects .pin').count(),0);
-    assert.equal(await p.locator('#ticks').isVisible(),false);
     const intro=p.locator('.destination:not([hidden])');
     assert.equal(await intro.locator('h1').textContent(),link.label);
     assert.equal(await intro.locator('p').textContent(),link.copy);
@@ -154,8 +155,8 @@ async function checkNavigation(){
   const bytes=await p.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
     .reduce((sum,e)=>sum+e.encodedBodySize,0));
   console.log('Local initial load (body bytes)',bytes);
-  assert.equal(await p.locator('#ticks button').count(),FOCUS);
-  assert.equal(await p.locator('#ticks [data-go]').count(),PANORAMA+1);
+  assert.equal(await p.locator('.opening h1').textContent(),'reliarc');
+  assert.ok((await p.locator('#next').boundingBox()).x>p.viewportSize().width/2);
   for(let i=1;i<=PANORAMA;i++){
     await p.mouse.wheel(0,106);
     if(i===PANORAMA){
@@ -166,7 +167,9 @@ async function checkNavigation(){
     }
     await settled(p,i);
     if(i===2){
-      assert.equal(await p.locator('.signature h1').textContent(),'Lab of Qing-UU');
+      assert.equal(await p.locator('.signature h1').textContent(),profile.lab);
+      assert.equal(await p.locator('.signature p').textContent(),'我的项目库');
+      assert.ok(await p.locator('.signature p').isVisible());
       const before=(await state(p)).beams;
       await p.mouse.move(692,345);await p.mouse.down();
       await p.mouse.move(842,348,{steps:9});await p.mouse.up();
@@ -251,6 +254,24 @@ async function checkIntroductions(){
     assert.notDeepEqual(closeup.eye,mid.eye);
     assert.notDeepEqual(closeup.direction,mid.direction);
     assert.equal(await p.locator('.destination-link[href]').getAttribute('href'),entry.href);
+    // Once navigation is over the camera is still alive. The link and
+    // title must stay at the same coordinates while the view changes.
+    const intro=p.locator('.destination:not([hidden])');
+    const action=intro.locator('a');
+    const textRect=await intro.boundingBox(),hitRect=await action.boundingBox();
+    await p.waitForFunction(eye=>reliarc.state().eye.some((v,j)=>Math.abs(v-eye[j])>.002),closeup.eye);
+    const later=await state(p);
+    assert.notDeepEqual(later.direction,closeup.direction);
+    assert.deepEqual(later.beams,hall.beams);
+    if(!i){
+      await p.mouse.move(55,360);await p.waitForTimeout(680);
+      const left=await point(p,entry.beam,1);
+      await p.mouse.move(1300,360);await p.waitForTimeout(680);
+      const right=await point(p,entry.beam,1);
+      assert.ok(right.x-left.x>20,'Near face follows the pointer');
+    }
+    assert.deepEqual(await intro.boundingBox(),textRect);
+    assert.deepEqual(await action.boundingBox(),hitRect);
     await p.mouse.wheel(0,i%2?-120:120);
     await settled(p,PANORAMA);
     const frames=await p.evaluate(()=>{cancelAnimationFrame(nextFrame);return pathFrames;});
@@ -271,6 +292,14 @@ async function checkIntroductions(){
   await p.keyboard.press('Escape');await settled(p,PANORAMA);
   await enter(p,chapterPath(hf));
   await settled(p,hf);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.waitForFunction(()=>reliarc.state().paused);
+  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const resting=await state(p);
+  await p.mouse.move(35,40);await p.waitForTimeout(305);
+  assert.deepEqual((await state(p)).eye,resting.eye);
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.waitForFunction(eye=>reliarc.state().eye.some((v,j)=>Math.abs(v-eye[j])>.002),resting.eye);
   await p.click('#back');await settled(p,PANORAMA);
   assert.deepEqual(p.resources.filter(url=>url.endsWith('.webp')&&!surfaces.includes(url)),[]);
   await p.close();
@@ -280,7 +309,12 @@ async function checkIntroductions(){
 async function checkOrbits(){
   const p=await page(1366,768);
   const first=FIRST_KEY,last=PANORAMA-1;
-  const tick=n=>p.click('#ticks [data-go="'+n+'"]');
+  // Simulate a browser traversal across bookmarked chapters. No hidden
+  // jump controls or test hooks are needed on the site.
+  const jump=n=>p.evaluate(path=>{
+    history.pushState(null,'',path+location.search);
+    window.dispatchEvent(new PopStateEvent('popstate',{state:null}));
+  },chapterPath(n));
   await enter(p,chapterPath(first));
   async function trace(click,dest,url){
     const source=await state(p);
@@ -318,40 +352,40 @@ async function checkOrbits(){
     if(dest<PANORAMA){
       assert.equal(end.id,shots[dest-FIRST_KEY].id);
       assert.ok(end.pulls[dest-FIRST_KEY]>7);
-      assert.equal(await p.locator('#ticks [aria-current]').getAttribute('data-go'),String(dest));
+      assert.equal(await p.locator('#journey').getAttribute('aria-label'),works[dest-FIRST_KEY].name);
     }
   }
-  // A fractional input before the click, then a long, dwindling stream.
+  // A fractional input before a jump, then a long, dwindling stream.
   // This used to drift through three more drawers in either direction.
-  async function inertialClick(to,sign){
+  async function inertialJump(to,sign){
     await p.mouse.wheel(0,17*sign);
-    await tick(to);
-    assert.equal(await p.locator('#ticks [aria-current]').getAttribute('data-go'),String(to));
+    await jump(to);
+    assert.equal((await state(p)).aim,to);
     for(let j=0;j<32;j++){
       await p.waitForTimeout(33);
       await p.mouse.wheel(0,sign*(16-j*.35));
     }
   }
-  await trace(()=>inertialClick(last,-1),last);
-  await trace(()=>inertialClick(first,1),first);
-  await trace(()=>tick(last),last);
+  await trace(()=>inertialJump(last,-1),last);
+  await trace(()=>inertialJump(first,1),first);
+  await trace(()=>jump(last),last);
   await p.click('.verse:not([hidden]) .open-project');
   await settled(p,last,works.at(-1).path);
   await p.mouse.wheel(0,124);await settled(p,last);
-  await trace(()=>tick(first),first);
-  await tick(last);
+  await trace(()=>jump(first),first);
+  await jump(last);
   await p.waitForFunction(n=>reliarc.state().at>n+1,first);
-  await tick(first+2);
+  await jump(first+2);
   await settled(p,first+2);
   assert.equal((await state(p)).pulls.filter(Boolean).length,1);
-  await trace(()=>tick(PANORAMA),PANORAMA);
+  await trace(()=>p.keyboard.press('End'),PANORAMA);
   await checkLinks(p);
-  await trace(()=>tick(first),first);
-  await tick(PANORAMA);
+  await trace(()=>jump(first),first);
+  await p.keyboard.press('End');
   await p.waitForFunction(n=>reliarc.state().at>n+.02&&reliarc.state().at<n+.19,last);
-  await trace(()=>tick(first+3),first+3);
-  await trace(()=>tick(PANORAMA),PANORAMA);
-  await trace(()=>tick(first),first);
+  await trace(()=>jump(first+3),first+3);
+  await trace(()=>jump(PANORAMA),PANORAMA);
+  await trace(()=>jump(first),first);
   await p.close();
   console.log('OK  direct project moves, residual scroll, inspection return, retargeting and atrium');
 }
@@ -401,7 +435,6 @@ async function checkWorks(){
     assert.equal(await p.locator('video').count(),0);
     assert.equal(await p.locator('.control').isVisible(),false);
     assert.ok((await p.locator('#close-work').boundingBox()).x>p.viewportSize().width/2);
-    if(work.slug==='reliarc-site')assert.equal(await p.title(),work.name);
     await p.mouse.wheel(0,125);
     // The inertial tail lasts longer than the lens return.
     if(!i)for(let j=0;j<26;j++){
@@ -491,20 +524,23 @@ async function checkTouch(){
   assert.equal(await p.locator('.mast nav').isVisible(),false);
   for(let i=0;i<27;i++)assert.equal((await point(p,i)).hit,i);
   await checkLinks(p,{touch:true,activate:true});
-  await p.tap('#ticks [data-go="'+(PANORAMA-1)+'"]');await settled(p,PANORAMA-1);
+  await contact('touchStart',251);
+  for(const y of [314,376,540,581])await contact('touchMove',y);
+  await contact('touchEnd');await settled(p,PANORAMA-1);
   await p.tap('.verse:not([hidden]) .open-project');await settled(p,PANORAMA-1,works.at(-1).path);
   await contact('touchStart',578);
   for(const y of [550,442,307,201])await contact('touchMove',y);
   await contact('touchEnd');await settled(p,PANORAMA-1);
-  await p.tap('#ticks [data-go="'+PANORAMA+'"]');await settled(p,PANORAMA);
+  await p.tap('#next');await settled(p,PANORAMA);
   await p.setViewportSize({width:844,height:390});
   await p.waitForFunction(()=>innerWidth>innerHeight);
   await checkLinks(p,{touch:true,activate:true});
   await p.emulateMedia({reducedMotion:'reduce'});
   await p.waitForFunction(()=>reliarc.state().paused);
-  await p.tap('#ticks [data-go="2"]');await settled(p,2);
-  await p.tap('#ticks [data-go="4"]');
-  await settled(p,4);
+  await p.tap('.mast .mark');await settled(p,0);
+  for(let i=1;i<=4;i++){
+    await p.tap('#next');await settled(p,i);
+  }
   await p.tap('.verse:not([hidden]) .open-project');await settled(p,4,works[1].path);
   await p.tap('#close-work');await settled(p,4);
   await p.close();
@@ -573,7 +609,8 @@ async function checkEntry(){
   assert.ok(arrival.samples.some(s=>s.opacity>.4&&s.opacity<.85),'Title fades gradually');
   assert.ok(arrival.cleaned&&arrival.end===1);
   // A direct jump goes past the copper without projecting a stray title.
-  await p.locator('#ticks [data-go="2"]').click();
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('ArrowDown');
   await p.waitForFunction(()=>reliarc.state().at>.9);
   const passing=await state(p);
   assert.ok(passing.at<1.1&&passing.moving);
@@ -741,7 +778,7 @@ async function checkCatalogue(){
       assert.equal((await state(p)).mode,simple?'print':'webgl');
     };
     await check(FIRST_KEY,'/scene/test-0');
-    assert.equal(await p.locator('#ticks button').count(),hall+1);
+    assert.equal(await p.locator('#verses .verse.project').count(),count);
     const pin=p.locator('#objects .pin');
     assert.equal(await pin.getAttribute('data-beam'),String(spare[0].id));
     await pin.tap();
@@ -752,16 +789,13 @@ async function checkCatalogue(){
       await p.setViewportSize({width,height});
       const ok=await p.evaluate(()=>{
         const box=document.querySelector('#next').getBoundingClientRect();
-        return [...document.querySelectorAll('#ticks button')].every(el=>{
-          const r=el.getBoundingClientRect();
-          return r.left>=0&&r.right<=box.left+.5&&r.bottom<=innerHeight&&r.height>=23;
-        })&&box.right<=innerWidth+12;
+        return box.left>innerWidth/2&&box.right<=innerWidth+12&&box.bottom<=innerHeight&&box.height>=40;
       });
-      assert.ok(ok,'Crowded ticks at '+width+'x'+height);
+      assert.ok(ok,'Unreachable next control at '+width+'x'+height);
     }
-    for(const i of [...rows.keys(),free,count-1]){
+    for(let i=0;i<count;i++){
       const at=FIRST_KEY+i,work=i<free?rows[i]:works[i-free];
-      await p.tap('#ticks [data-go="'+at+'"]');
+      if(i)await p.tap('#next');
       await check(at,'/scene/'+work.slug);
       assert.equal(await p.locator('.verse:not([hidden]) .short-copy h1').textContent(),work.name);
       const id=+(await pin.getAttribute('data-beam'));
@@ -772,7 +806,7 @@ async function checkCatalogue(){
         assert.equal((await point(p,id,1)).hit,id);
       }
     }
-    await p.tap('#ticks [data-go="'+hall+'"]');
+    await p.tap('#next');
     await check(hall,'/scene/atrium');
     for(const [width,height] of [[320,568],[844,390],[390,844]]){
       await p.setViewportSize({width,height});
@@ -791,7 +825,7 @@ async function checkCatalogue(){
     else assert.deepEqual(files,[]);
     await p.close();
   }
-  console.log('OK  spare slots, stable addresses, real taps, crowded rails and pre-rendered fallback');
+  console.log('OK  spare slots, stable addresses, real taps and pre-rendered fallback');
 }
 
 async function checkFallback(){
@@ -821,7 +855,7 @@ async function checkFallback(){
     }
     await checkLinks(p,{activate:true});
   }
-  await p.click('#ticks [data-go="'+(PANORAMA-1)+'"]');await settled(p,PANORAMA-1);
+  await p.keyboard.press('ArrowUp');await settled(p,PANORAMA-1);
   await p.click('.verse:not([hidden]) .open-project');
   await p.waitForFunction(()=>reliarc.state().inspect>.41&&reliarc.state().inspect<.94);
   await settled(p,PANORAMA-1,works.at(-1).path);
@@ -858,7 +892,8 @@ async function checkFallback(){
   const contacts=await plain.locator('noscript nav a').evaluateAll(els=>
     els.map(a=>[a.textContent,a.getAttribute('href')]));
   assert.deepEqual(contacts,links.map(({label,slug})=>[label,'#read-'+slug]));
-  assert.equal(await plain.locator('noscript h1').textContent(),'reliarc-site');
+  assert.equal(await plain.locator('noscript h1').textContent(),'reliarc');
+  assert.equal(await plain.title(),siteTitle);
   assert.deepEqual(plain.resources.filter(url=>url.endsWith('.webp')),[thumbnail(2,'portrait')]);
   for(const [width,height] of [[320,568],[568,320],[768,940],[1366,768]]){
     await plain.setViewportSize({width,height});
@@ -867,16 +902,19 @@ async function checkFallback(){
       return height>=44&&left>=0&&right<=innerWidth&&top>=0&&bottom<=innerHeight;
     }));
     assert.ok(usable,'Accessible contact list at '+width+'x'+height);
-    for(const {slug,label,href,copy} of links){
+    for(const {slug,label,href,copy,action} of links){
       await plain.click('noscript nav a[href="#read-'+slug+'"]');
       const intro=plain.locator('noscript section:target');
       assert.equal(await intro.locator('h2').textContent(),label);
       assert.equal(await intro.locator('p').textContent(),copy);
       assert.equal(await intro.locator('a').first().getAttribute('href'),href);
+      assert.equal(await intro.locator('a').first().textContent(),action+' ↗');
       assert.ok(await intro.locator('a').first().isVisible());
       await intro.locator('a').last().click();
     }
   }
+  await plain.goto(base+'/credits.html');
+  assert.equal(await plain.title(),siteTitle);
   await plain.close();
   console.log('OK  unavailable WebGL keeps navigation and text motion, no-script introductions match the hall');
 }

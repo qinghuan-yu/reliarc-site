@@ -4,6 +4,7 @@ export const profile={
   inscription:'QING-UU / PERSONAL NODE',
   legend:'COMPUTER SCIENCE AT JUFE,\nCODE, PIANO AND DATA SCIENCE.',
   lab:'Projekts of Qing-UU',
+  labSubtitle:'我的项目库',
   signature:'清棫'
 };
 

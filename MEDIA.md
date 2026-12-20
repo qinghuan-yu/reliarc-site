@@ -1,4 +1,4 @@
-# reliarc-site · 现用素材与来源
+# reliarc · 现用素材与来源
 
 ## 展厅与丝线
 

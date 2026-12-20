@@ -35,7 +35,7 @@ const contactPages=new Map(links.map(({beam},i)=>[beam,CONTACT+i]));
 export const screens=[
   {slug:'',label:'开篇',title:'reliarc',cue:'向下滚动'},
   {slug:'veins',label:'个人简介',inscription:profile.inscription,legend:profile.legend},
-  {slug:'lock',label:'悬锁',title:profile.lab,cue:'下滑抽榫'},
+  {slug:'lock',label:'悬锁',title:profile.lab,copy:profile.labSubtitle,cue:'下滑抽榫'},
   ...works.map(({slug,name,kicker,copy},i)=>({
     slug,title:name,label:name,kicker,copy,cue:i===works.length-1?'展开全景':'继续下滑'
   })),

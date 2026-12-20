@@ -71,13 +71,15 @@ test('Each personal introduction has its own address and keeps its lens on a rev
 });
 
 test('The site entry keeps its former socket and accepts saved URLs',()=>{
-  const i=works.findIndex(item=>item.slug==='reliarc-site');
+  const i=works.findIndex(item=>item.slug==='reliarc');
   assert.ok(i>=0);
-  assert.equal(works[i].name,'reliarc-site');
+  assert.equal(works[i].name,'reliarc');
   assert.equal(works[i].source,'https://github.com/qinghuan-yu/reliarc-site');
   assert.equal(shots[i].tag,'z22');
-  for(const path of ['/scene/esp32-gif-player','/work/esp32-gif-player','/scene/esp32-gif-player-note']){
-    assert.deepEqual(parseLocation(path+'/'),parseLocation(path.replace('esp32-gif-player','reliarc-site')));
+  for(const old of ['esp32-gif-player','reliarc-site']){
+    for(const path of ['/scene/reliarc','/work/reliarc','/scene/reliarc-note']){
+      assert.deepEqual(parseLocation(path.replace('reliarc',old)+'/'),parseLocation(path));
+    }
   }
 });
 

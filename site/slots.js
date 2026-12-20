@@ -10,6 +10,9 @@ const stock=[
 export const hangers=['y00','y02','y20','y22'];
 const jadeStock=new Set(['y21','z10','x02','y00','x00','y01','y02',
   'z02','y10','z11','z12','x21','y22']);
+// Length of the contrasting tail, measured from the end to the brass
+// joint. Like the main material, this belongs to the blank, not the drawer.
+const heels={x02:1.12,x12:1.04};
 const fixed=new Set([...hangers,'x22','z21']); // also keep the engraving and signature free
 export const mouth=-2.86;
 export const signature=stock.findIndex(([tag])=>tag==='y00');
@@ -56,7 +59,7 @@ export const sockets=stock.map(([tag,subject],id)=>{
     2.46+.21*(id%5),layoutForAxis,
     Object.keys(strokes)[(id*5)%6],1.82
   ];
-  return {tag,id,kind,subject,long,gap,layout,arc,stroke:strokes[style],jade:jadeStock.has(tag),
+  return {tag,id,kind,subject,long,gap,layout,arc,stroke:strokes[style],jade:jadeStock.has(tag),heel:heels[tag]??0,
     head:custom?4.07:long*.5,custom:!!custom,pin:1,available:!fixed.has(tag)};
 });
 export const available=sockets.filter(s=>s.available);

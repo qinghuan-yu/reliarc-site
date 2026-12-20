@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js';
-import {V,lensAt,mirrorEye,carriageAt,roomScale,getFrames,focusCamera,project,inPortrait,tangent,smooth,fade,localPoint,orbitView,focusAt} from './optics.js';
+import {V,lensAt,mirrorEye,carriageAt,roomScale,getFrames,focusCamera,floatingLens,project,inPortrait,tangent,smooth,fade,localPoint,orbitView,focusAt} from './optics.js';
 import {makeLock} from './joinery.js';
 import {makeInscription} from './inscription.js';
 import {makeRig} from './rig.js';
@@ -47,21 +47,27 @@ function reflectionProxy(beams){
       varying vec3 colour;
       void main(){gl_FragColor=vec4(colour,1.);}`
   });
-  const sleeves=beams.filter(b=>b.hull);
-  const proxy=new T.InstancedMesh(new T.BoxGeometry(),mat,beams.length+sleeves.length);
+  const sleeves=beams.filter(b=>b.hull),heels=beams.filter(b=>b.heel);
+  const proxy=new T.InstancedMesh(new T.BoxGeometry(),mat,beams.length+sleeves.length+heels.length);
   const matrix=new T.Matrix4(),size=V();
   const oak=new T.Color(.159,.113,.084),jade=new T.Color(.188,.231,.101);
   for(const b of beams)proxy.setColorAt(b.id,b.jade?jade:oak);
-  sleeves.forEach((b,i)=>proxy.setColorAt(beams.length+i,b.jade?jade:oak));
+  heels.forEach((b,i)=>proxy.setColorAt(beams.length+i,b.jade?oak:jade));
+  const brass=new T.Color(.254,.163,.074);
+  sleeves.forEach((b,i)=>proxy.setColorAt(beams.length+heels.length+i,brass));
   proxy.place=()=>{
     for(const b of beams){
-      matrix.copy(b.part.matrixWorld).scale(size.set(b.long,.938,.938));
+      matrix.makeTranslation(-.5*b.heel,0,0).scale(size.set(b.long-b.heel,.938,.938)).premultiply(b.part.matrixWorld);
       proxy.setMatrixAt(b.id,matrix);
     }
-    proxy.count=beams.length;
-    for(const b of sleeves)if(b.hull.visible){
-      matrix.makeTranslation(b.socket+3.3,0,0).scale(size.set(6.66,.96,.96));
-      proxy.setMatrixAt(proxy.count++,matrix.premultiply(b.hull.matrixWorld));
+    let index=beams.length;
+    for(const b of heels){
+      matrix.makeTranslation(.5*(b.long-b.heel),0,0).scale(size.set(b.heel,.938,.938));
+      proxy.setMatrixAt(index++,matrix.premultiply(b.part.matrixWorld));
+    }
+    for(const b of sleeves){
+      matrix.makeTranslation(.31,0,0).scale(size.set(.62,.98,.98));
+      proxy.setMatrixAt(index++,matrix.premultiply(b.hull.matrixWorld));
     }
     proxy.instanceMatrix.needsUpdate=true;
   };
@@ -285,7 +291,7 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
     const aperture=T.MathUtils.lerp(.0059,.00249,opening);
     u.uAperture.value=pullback*T.MathUtils.lerp(aperture,.00123,last)*(1-focus);
   }
-  function draw({step:t,seconds=0,windTime=seconds,focus=0,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
+  function draw({step:t,seconds=0,windTime=seconds,focus=0,liveFocus=false,id=0,hover=-1,drag=0,mouseX=0,mouseY=0,
     caption=0,page=Math.round(t),projection=projectionAt(t,page),path,expanded=false,inspect=0,hoverResponse=1,moving=false},prime=false){
     if(!frames)return;
     if(slow&&!prime&&moving!==movingOnCPU){
@@ -320,7 +326,10 @@ export async function makeStage(canvas,gl,onReady,startWeave) {
       const shift=V(x,y,0).applyQuaternion(frame.q);
       frame={...frame,p:frame.p.clone().add(shift)};
     }
-    if(focus>0)frame=focusCamera(frame,b.pose,b.long,b.kind,focus);
+    if(focus>0){
+      frame=focusCamera(frame,b.pose,b.long,b.kind,focus);
+      if(liveFocus)frame=floatingLens(frame,b.pose,b.long,focus,seconds,mouseX,mouseY);
+    }
     const origin=orbit?.origin??carriageAt(t,aspect);
     u.uOrigin.value.copy(origin);
     hall.group.position.copy(origin).negate();
